@@ -8,7 +8,6 @@ use App\Models\GalleryPhoto;
 use App\Services\ImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,10 +24,15 @@ class GalleryPhotoController extends Controller
 
         $photos = GalleryPhoto::query()
             ->with('category')
-            ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(function ($sub) use ($term) {
-                $sub->where('title', 'like', '%'.$term.'%')
-                    ->orWhere('caption', 'like', '%'.$term.'%');
-            }))
+            ->when($filters['q'] ?? null, function ($q, $term) {
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], (string) $term);
+                $like = '%'.$escaped.'%';
+
+                return $q->where(function ($sub) use ($like) {
+                    $sub->where('title', 'like', $like)
+                        ->orWhere('caption', 'like', $like);
+                });
+            })
             ->when($filters['kategori'] ?? null, fn ($q, $id) => $q->where('gallery_category_id', $id))
             ->orderByDesc('taken_at')
             ->orderByDesc('id')
@@ -45,10 +49,14 @@ class GalleryPhotoController extends Controller
                 'category' => $p->category?->name,
             ]);
 
+        $agg = GalleryPhoto::query()
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN is_published = 1 THEN 1 ELSE 0 END) as published, SUM(CASE WHEN is_published = 0 THEN 1 ELSE 0 END) as draft')
+            ->first();
+
         $summary = [
-            'total' => GalleryPhoto::count(),
-            'published' => GalleryPhoto::where('is_published', true)->count(),
-            'draft' => GalleryPhoto::where('is_published', false)->count(),
+            'total' => (int) ($agg?->total ?? 0),
+            'published' => (int) ($agg?->published ?? 0),
+            'draft' => (int) ($agg?->draft ?? 0),
             'categories' => GalleryCategory::count(),
         ];
 
@@ -74,11 +82,19 @@ class GalleryPhotoController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        $data['is_published'] = $request->boolean('is_published', true);
 
-        $photo = GalleryPhoto::create([
-            ...$data,
-            'image_path' => $this->images->store($request->file('image'), 'galeri'),
-        ]);
+        $newImage = $this->images->store($request->file('image'), 'galeri');
+        try {
+            $photo = GalleryPhoto::create([
+                ...$data,
+                'image_path' => $newImage,
+            ]);
+        } catch (\Throwable $e) {
+            $this->images->delete($newImage);
+
+            throw $e;
+        }
 
         return redirect()->route('admin.galeri.index')
             ->with('success', 'Foto "'.$photo->title.'" berhasil diunggah.');
@@ -105,12 +121,27 @@ class GalleryPhotoController extends Controller
         $data = $this->validated($request, false);
         $data['is_published'] = $request->boolean('is_published');
 
+        $oldImage = $photo->image_path;
+        $newImage = null;
+
         if ($request->hasFile('image')) {
-            $this->images->delete($photo->image_path);
-            $data['image_path'] = $this->images->store($request->file('image'), 'galeri');
+            $newImage = $this->images->store($request->file('image'), 'galeri');
+            $data['image_path'] = $newImage;
         }
 
-        $photo->update($data);
+        try {
+            $photo->update($data);
+        } catch (\Throwable $e) {
+            if ($newImage !== null) {
+                $this->images->delete($newImage);
+            }
+
+            throw $e;
+        }
+
+        if ($newImage !== null && filled($oldImage)) {
+            $this->images->delete($oldImage);
+        }
 
         return redirect()->route('admin.galeri.index')->with('success', 'Data foto berhasil diperbarui.');
     }
@@ -133,14 +164,21 @@ class GalleryPhotoController extends Controller
             'caption' => ['nullable', 'string', 'max:500'],
             'taken_at' => ['nullable', 'date'],
             'gallery_category_id' => ['nullable', 'integer', 'exists:gallery_categories,id'],
+            'is_published' => ['nullable', 'boolean'],
             'image' => [$imageRequired ? 'required' : 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ];
 
-        $data = $request->validate($rules, [], [
+        $data = $request->validate($rules, [
             'image.required' => 'Foto wajib diunggah.',
             'image.image' => 'Berkas harus berupa gambar.',
             'image.mimes' => 'Format harus JPG, PNG, atau WebP.',
             'image.max' => 'Ukuran foto maksimal 4 MB.',
+        ], [
+            'title' => 'judul foto',
+            'caption' => 'keterangan',
+            'taken_at' => 'tanggal dokumentasi',
+            'gallery_category_id' => 'kategori galeri',
+            'image' => 'foto',
         ]);
 
         return [

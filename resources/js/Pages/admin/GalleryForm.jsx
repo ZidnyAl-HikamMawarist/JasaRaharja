@@ -5,7 +5,7 @@ import AdminLayout from '../../Layouts/AdminLayout';
 export default function GalleryForm({ activeMenu, title, stats, photo, categories }) {
     const isEdit = !!photo;
 
-    const { data, setData, post, put, processing, errors } = useForm({
+    const { data, setData, post, transform, processing, errors } = useForm({
         title: photo?.title ?? '',
         caption: photo?.caption ?? '',
         taken_at: photo?.taken_at ?? '',
@@ -17,18 +17,24 @@ export default function GalleryForm({ activeMenu, title, stats, photo, categorie
     const [preview, setPreview] = useState(photo?.image ?? null);
 
     useEffect(() => {
-        if (data.image) {
-            setPreview(URL.createObjectURL(data.image));
-        }
+        if (!data.image) return;
+        const objectUrl = URL.createObjectURL(data.image);
+        setPreview(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
     }, [data.image]);
 
     const submit = (e) => {
         e.preventDefault();
-        if (isEdit) {
-            put(`/admin/galeri/${photo.id}`);
-        } else {
-            post('/admin/galeri');
-        }
+        transform((formData) => {
+            const out = { ...formData };
+            if (!out.image) {
+                delete out.image;
+            }
+            return isEdit ? { ...out, _method: 'put' } : out;
+        });
+        post(isEdit ? `/admin/galeri/${photo.id}` : '/admin/galeri', {
+            forceFormData: true,
+        });
     };
 
     return (
@@ -85,6 +91,7 @@ export default function GalleryForm({ activeMenu, title, stats, photo, categorie
                                     className="input"
                                     placeholder="Contoh: Sosialisasi Keselamatan Jalan"
                                 />
+                                {errors.title && <p className="mt-1.5 text-sm text-rose-600">{errors.title}</p>}
                             </div>
 
                             <div>
@@ -97,6 +104,7 @@ export default function GalleryForm({ activeMenu, title, stats, photo, categorie
                                     className="input"
                                     placeholder="Deskripsi singkat kegiatan"
                                 />
+                                {errors.caption && <p className="mt-1.5 text-sm text-rose-600">{errors.caption}</p>}
                             </div>
 
                             <div>
@@ -112,6 +120,9 @@ export default function GalleryForm({ activeMenu, title, stats, photo, categorie
                                         <option key={c.id} value={c.id}>{c.name}</option>
                                     ))}
                                 </select>
+                                {errors.gallery_category_id && (
+                                    <p className="mt-1.5 text-sm text-rose-600">{errors.gallery_category_id}</p>
+                                )}
                             </div>
 
                             <div>
@@ -123,6 +134,7 @@ export default function GalleryForm({ activeMenu, title, stats, photo, categorie
                                     onChange={(e) => setData('taken_at', e.target.value)}
                                     className="input"
                                 />
+                                {errors.taken_at && <p className="mt-1.5 text-sm text-rose-600">{errors.taken_at}</p>}
                             </div>
 
                             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4">
