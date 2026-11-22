@@ -6,8 +6,7 @@ use App\Models\Article;
 use App\Models\Asset;
 use App\Models\GalleryPhoto;
 use App\Models\Setting;
-use Inertia\Inertia;
-use Inertia\Response;
+use App\Models\VisitorLog;
 
 class Controller
 {
@@ -51,22 +50,16 @@ class Controller
     {
         return [
             'activeMenu' => $active,
+            'title' => $title,
             'pageTitle' => $title,
             'stats' => [
                 'artikel' => Article::count(),
                 'artikel_terbit' => Article::published()->count(),
                 'galeri' => GalleryPhoto::count(),
                 'aset' => Asset::count(),
-                'pengunjung' => \App\Models\VisitorLog::today()->count(),
+                'pengunjung' => VisitorLog::today()->count(),
             ],
         ];
-    }
-
-    protected function inertia(string $component, array $props): Response
-    {
-        return Inertia::render($component, array_merge($props, [
-            'nav' => ['public' => $this->publicShell()],
-        ]));
     }
 
     protected function assetUrl(?string $settingKey): ?string

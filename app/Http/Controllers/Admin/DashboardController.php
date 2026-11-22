@@ -7,6 +7,7 @@ use App\Models\Article;
 use App\Models\Asset;
 use App\Models\AssetCategory;
 use App\Models\GalleryPhoto;
+use Carbon\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -19,6 +20,11 @@ class DashboardController extends Controller
             ->groupBy('condition_status')
             ->pluck('total', 'condition_status');
 
+        $totalAssets = (int) $counts->sum();
+        $baik = (int) ($counts['baik'] ?? 0);
+        $servis = (int) ($counts['servis'] ?? 0);
+        $rusak = (int) ($counts['rusak'] ?? 0);
+
         $byCategory = AssetCategory::query()
             ->withCount('assets')
             ->orderBy('sort_order')
@@ -27,7 +33,7 @@ class DashboardController extends Controller
                 'id' => $c->id,
                 'name' => $c->name,
                 'count' => $c->assets_count,
-                'bar' => Asset::where('asset_category_id', $c->id)->count(),
+                'bar' => $c->assets_count,
             ]);
 
         $recentArticles = Article::query()
@@ -44,6 +50,14 @@ class DashboardController extends Controller
                 'views' => $a->views,
             ]);
 
+        $articleAgg = Article::query()
+            ->selectRaw("SUM(CASE WHEN status = 'published' AND published_at <= ? THEN 1 ELSE 0 END) as published_count, SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft_count", [now()->toDateString()])
+            ->first();
+
+        $galleryAgg = GalleryPhoto::query()
+            ->selectRaw('COUNT(*) as total_count, SUM(CASE WHEN is_published = 0 THEN 1 ELSE 0 END) as draft_count')
+            ->first();
+
         $articlesByMonth = Article::query()
             ->where('status', 'published')
             ->where('published_at', '>=', now()->subMonths(11)->startOfMonth())
@@ -56,50 +70,50 @@ class DashboardController extends Controller
             'cards' => [
                 [
                     'label' => 'Total Aset Tetap',
-                    'value' => Asset::count(),
-                    'hint' => AssetCategory::count().' kategori aset',
+                    'value' => $totalAssets,
+                    'hint' => $byCategory->count().' kategori aset',
                     'tone' => 'blue',
                 ],
                 [
                     'label' => 'Aset Kondisi Baik',
-                    'value' => (int) ($counts['baik'] ?? 0),
+                    'value' => $baik,
                     'hint' => 'Siap digunakan',
                     'tone' => 'emerald',
                 ],
                 [
                     'label' => 'Perlu Servis',
-                    'value' => (int) ($counts['servis'] ?? 0),
+                    'value' => $servis,
                     'hint' => 'Butuh perbaikan ringan',
                     'tone' => 'amber',
                 ],
                 [
                     'label' => 'Rusak Berat',
-                    'value' => (int) ($counts['rusak'] ?? 0),
+                    'value' => $rusak,
                     'hint' => 'Perlu tindakan segera',
                     'tone' => 'rose',
                 ],
                 [
                     'label' => 'Artikel Terbit',
-                    'value' => Article::published()->count(),
-                    'hint' => Article::where('status', 'draft')->count().' draft',
+                    'value' => (int) ($articleAgg?->published_count ?? 0),
+                    'hint' => (int) ($articleAgg?->draft_count ?? 0).' draft',
                     'tone' => 'sky',
                 ],
                 [
                     'label' => 'Foto Galeri',
-                    'value' => GalleryPhoto::count(),
-                    'hint' => GalleryPhoto::where('is_published', false)->count().' belum publik',
+                    'value' => (int) ($galleryAgg?->total_count ?? 0),
+                    'hint' => (int) ($galleryAgg?->draft_count ?? 0).' belum publik',
                     'tone' => 'indigo',
                 ],
             ],
             'conditionBreakdown' => [
-                ['label' => 'Baik', 'value' => (int) ($counts['baik'] ?? 0), 'color' => '#10b981'],
-                ['label' => 'Perlu Servis', 'value' => (int) ($counts['servis'] ?? 0), 'color' => '#f59e0b'],
-                ['label' => 'Rusak Berat', 'value' => (int) ($counts['rusak'] ?? 0), 'color' => '#ef4444'],
+                ['label' => 'Baik', 'value' => $baik, 'color' => '#10b981'],
+                ['label' => 'Perlu Servis', 'value' => $servis, 'color' => '#f59e0b'],
+                ['label' => 'Rusak Berat', 'value' => $rusak, 'color' => '#ef4444'],
             ],
             'byCategory' => $byCategory,
             'recentArticles' => $recentArticles,
             'chart' => [
-                'labels' => $articlesByMonth->keys()->map(fn ($k) => \Carbon\Carbon::createFromFormat('Y-m', $k)->translatedFormat('M'))->values(),
+                'labels' => $articlesByMonth->keys()->map(fn ($k) => Carbon::createFromFormat('Y-m', $k)->translatedFormat('M'))->values(),
                 'values' => $articlesByMonth->values(),
             ],
         ]));

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Public;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Article;
 use App\Models\Asset;
 use App\Models\GalleryPhoto;
@@ -14,9 +15,8 @@ class HomeController extends Controller
 {
     public function index(): Response
     {
-        $settings = Setting::all();
-
         $articles = Article::published()
+            ->with('category')
             ->orderByDesc('published_at')
             ->orderByDesc('id')
             ->limit(6)
@@ -33,10 +33,10 @@ class HomeController extends Controller
                 'reading_time' => $a->reading_time,
             ]);
 
-        $hero = Article::published()->where('is_featured', true)->orderByDesc('published_at')->orderByDesc('id')->first()
-            ?? Article::published()->orderByDesc('published_at')->orderByDesc('id')->first();
+        $hero = Article::published()->with('category')->where('is_featured', true)->orderByDesc('published_at')->orderByDesc('id')->first()
+            ?? Article::published()->with('category')->orderByDesc('published_at')->orderByDesc('id')->first();
 
-        $photos = GalleryPhoto::published()->latest()->limit(8)->get()
+        $photos = GalleryPhoto::published()->with('category')->latest()->limit(8)->get()
             ->map(fn (GalleryPhoto $p) => [
                 'id' => $p->id,
                 'title' => $p->title,
@@ -52,7 +52,7 @@ class HomeController extends Controller
             ->pluck('total', 'condition_status');
 
         $assetCondition = [
-            'total' => Asset::count(),
+            'total' => (int) $counts->sum(),
             'baik' => (int) ($counts['baik'] ?? 0),
             'servis' => (int) ($counts['servis'] ?? 0),
             'rusak' => (int) ($counts['rusak'] ?? 0),
@@ -114,7 +114,7 @@ class HomeController extends Controller
                 'location' => 'Tasikmalaya',
                 'cta_primary' => [
                     'label' => 'Konsultasi WhatsApp Petugas',
-                    'url' => 'https://wa.me/'.Setting::text('kontak_whatsapp', '6281200000000'),
+                    'url' => 'https://wa.me/'.HandleInertiaRequests::normalizedWa(Setting::text('kontak_whatsapp', '')),
                 ],
                 'cta_secondary' => [
                     'label' => 'Alur 5 Langkah Pengajuan',
