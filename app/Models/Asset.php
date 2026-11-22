@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 #[Fillable([
@@ -22,8 +21,6 @@ class Asset extends Model
         'servis' => 'Perlu Servis',
         'rusak' => 'Rusak Berat',
     ];
-
-    protected $guarded = ['id'];
 
     protected function casts(): array
     {
@@ -50,18 +47,22 @@ class Asset extends Model
                 ? $asset->condition_status
                 : 'baik';
 
-            $matching = AssetCondition::where('slug', $asset->condition_status)->first();
-            if ($matching) {
-                $asset->asset_condition_id = $matching->id;
-            }
+            $matching = AssetCondition::firstOrCreate(
+                ['slug' => $asset->condition_status],
+                ['name' => self::STATUS_LABELS[$asset->condition_status] ?? ucfirst($asset->condition_status)]
+            );
+            $asset->asset_condition_id = $matching->id;
         });
     }
 
     public function scopeFilter(Builder $query, array $filters): Builder
     {
+        $cutoffDate = now()->subYears(5)->toDateString();
+
         return $query
             ->when($filters['q'] ?? null, fn (Builder $q, $term) => $q->where(function (Builder $sub) use ($term) {
-                $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%';
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], (string) $term);
+                $like = '%'.$escaped.'%';
                 $sub->where('name', 'like', $like)
                     ->orWhere('asset_code', 'like', $like)
                     ->orWhere('brand_spec', 'like', $like)
@@ -69,10 +70,14 @@ class Asset extends Model
             }))
             ->when($filters['category'] ?? null, fn (Builder $q, $id) => $q->where('asset_category_id', $id))
             ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('condition_status', $status))
-            ->when($filters['location'] ?? null, fn (Builder $q, $loc) => $q->where('location', 'like', '%'.$loc.'%'))
-            ->when(($filters['lelang'] ?? null) === 'siap', fn (Builder $q) => $q->whereNotNull('acquisition_date')->where('acquisition_date', '<=', now()->subYears(5)))
-            ->when(($filters['lelang'] ?? null) === 'aktif', fn (Builder $q) => $q->where(function (Builder $sub) {
-                $sub->whereNull('acquisition_date')->orWhere('acquisition_date', '>', now()->subYears(5));
+            ->when($filters['location'] ?? null, function (Builder $q, $loc) {
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], (string) $loc);
+
+                return $q->where('location', 'like', '%'.$escaped.'%');
+            })
+            ->when(($filters['lelang'] ?? null) === 'siap', fn (Builder $q) => $q->whereNotNull('acquisition_date')->whereDate('acquisition_date', '<=', $cutoffDate))
+            ->when(($filters['lelang'] ?? null) === 'aktif', fn (Builder $q) => $q->where(function (Builder $sub) use ($cutoffDate) {
+                $sub->whereNull('acquisition_date')->orWhereDate('acquisition_date', '>', $cutoffDate);
             }));
     }
 
@@ -94,13 +99,24 @@ class Asset extends Model
 
         $prefix = "JR-TSK-{$catCode}-{$year}-";
 
-        $last = static::where('asset_code', 'like', $prefix.'%')
-            ->orderByDesc('asset_code')
-            ->value('asset_code');
+        $codes = static::where('asset_code', 'like', $prefix.'%')
+            ->pluck('asset_code');
 
-        $next = $last ? ((int) substr($last, -4)) + 1 : 1;
+        $maxSeq = 0;
+        $pattern = '/^'.preg_quote($prefix, '/').'(\d+)$/';
+        foreach ($codes as $code) {
+            if (preg_match($pattern, (string) $code, $matches) === 1) {
+                $maxSeq = max($maxSeq, (int) $matches[1]);
+            }
+        }
 
-        return $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+        $next = $maxSeq + 1;
+        do {
+            $candidate = $prefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+            $next++;
+        } while (static::where('asset_code', $candidate)->exists());
+
+        return $candidate;
     }
 
     public static function slugAsset(string $value): string

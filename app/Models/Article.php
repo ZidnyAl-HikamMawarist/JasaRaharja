@@ -14,8 +14,6 @@ use Illuminate\Support\Str;
 ])]
 class Article extends Model
 {
-    protected $guarded = ['id'];
-
     protected function casts(): array
     {
         return [
@@ -44,7 +42,11 @@ class Article extends Model
         });
 
         static::updating(function (Article $article) {
-            if ($article->isDirty('title') && ! $article->isDirty('slug')) {
+            if (blank($article->slug)) {
+                $article->slug = static::uniqueSlug($article->title, $article->id);
+            } elseif ($article->isDirty('slug')) {
+                $article->slug = static::uniqueSlug($article->slug, $article->id);
+            } elseif ($article->isDirty('title')) {
                 $article->slug = static::uniqueSlug($article->title, $article->id);
             }
         });
@@ -85,7 +87,8 @@ class Article extends Model
             return $query;
         }
 
-        $like = '%'.str_replace(['%', '_'], ['\%', '\_'], $term).'%';
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $term);
+        $like = '%'.$escaped.'%';
 
         return $query->where(function (Builder $q) use ($like) {
             $q->where('title', 'like', $like)

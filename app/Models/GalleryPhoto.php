@@ -11,8 +11,6 @@ use Illuminate\Support\Str;
 #[Fillable(['gallery_category_id', 'title', 'caption', 'image_path', 'taken_at', 'is_published', 'sort_order'])]
 class GalleryPhoto extends Model
 {
-    protected $guarded = ['id'];
-
     protected function casts(): array
     {
         return [
