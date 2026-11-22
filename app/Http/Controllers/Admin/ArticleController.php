@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Article;
 use App\Models\ArticleCategory;
+use App\Services\HtmlSanitizer;
 use App\Services\ImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -26,8 +28,7 @@ class ArticleController extends Controller
         ]);
 
         $articles = Article::query()
-            ->with('category')
-            ->with('author')
+            ->with(['category', 'author'])
             ->search($filters['q'] ?? null)
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->when($filters['kategori'] ?? null, fn ($q, $id) => $q->where('article_category_id', $id))
@@ -49,11 +50,15 @@ class ArticleController extends Controller
                 'published_at' => $a->published_at?->format('d M Y'),
             ]);
 
+        $agg = Article::query()
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as published, SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft, COALESCE(SUM(views), 0) as views")
+            ->first();
+
         $summary = [
-            'total' => Article::count(),
-            'published' => Article::where('status', 'published')->count(),
-            'draft' => Article::where('status', 'draft')->count(),
-            'views' => (int) Article::sum('views'),
+            'total' => (int) ($agg?->total ?? 0),
+            'published' => (int) ($agg?->published ?? 0),
+            'draft' => (int) ($agg?->draft ?? 0),
+            'views' => (int) ($agg?->views ?? 0),
         ];
 
         return Inertia::render('admin/ArticleIndex', array_merge($this->adminShell('berita', 'Kelola Berita'), [
@@ -64,8 +69,7 @@ class ArticleController extends Controller
                 'status' => $filters['status'] ?? '',
                 'kategori' => $filters['kategori'] ?? null,
             ],
-            'categories' => ArticleCategory::orderBy('sort_order')->get()
-                ->map(fn (ArticleCategory $c) => ['id' => $c->id, 'name' => $c->name, 'color' => $c->color]),
+            'categories' => $this->categoryOptions(),
         ]));
     }
 
@@ -74,7 +78,6 @@ class ArticleController extends Controller
         return Inertia::render('admin/ArticleForm', array_merge($this->adminShell('berita', 'Tulis Berita Baru'), [
             'article' => null,
             'categories' => $this->categoryOptions(),
-            'suggestedCode' => '',
         ]));
     }
 
@@ -82,19 +85,38 @@ class ArticleController extends Controller
     {
         $data = $this->validated($request);
 
-        DB::transaction(function () use ($data, $request) {
-            $article = Article::create([
-                ...$data,
-                'author_id' => $request->user()->id,
-                'published_at' => $data['published_at'] ?? now()->toDateString(),
-            ]);
-
+        $newImage = null;
+        try {
             if ($request->hasFile('image')) {
-                $article->update(['image_path' => $this->images->store($request->file('image'), 'berita')]);
+                $newImage = $this->images->store($request->file('image'), 'berita');
             }
-        });
 
-        return redirect()->route('admin.berita.index')->with('success', 'Berita berhasil disimpan dan tayang.');
+            DB::transaction(function () use ($data, $request, $newImage) {
+                if ($data['is_featured']) {
+                    Article::where('is_featured', true)->update(['is_featured' => false]);
+                }
+
+                Article::create([
+                    ...$data,
+                    'author_id' => $request->user()->id,
+                    'published_at' => $data['published_at'] ?? now()->toDateString(),
+                    'image_path' => $newImage,
+                ]);
+            });
+        } catch (\Throwable $e) {
+            if ($newImage !== null) {
+                $this->images->delete($newImage);
+            }
+
+            throw $e;
+        }
+
+        return redirect()->route('admin.berita.index')->with(
+            'success',
+            $data['status'] === 'published'
+                ? 'Berita berhasil disimpan dan tayang.'
+                : 'Berita berhasil disimpan sebagai draft.'
+        );
     }
 
     public function edit(Article $article): Response
@@ -120,19 +142,53 @@ class ArticleController extends Controller
     {
         $data = $this->validated($request, $article);
 
-        DB::transaction(function () use ($article, $data, $request) {
-            $article->fill($data);
+        if (blank($data['published_at'])) {
+            unset($data['published_at']);
+        }
+        if (blank($data['slug'])) {
+            unset($data['slug']);
+        }
 
-            if ($request->boolean('hapus_gambar')) {
-                $article->image_path = null;
-            }
+        $oldImage = $article->image_path;
+        $newImage = null;
+        $deleteOld = false;
 
+        try {
             if ($request->hasFile('image')) {
-                $article->image_path = $this->images->store($request->file('image'), 'berita');
+                $newImage = $this->images->store($request->file('image'), 'berita');
+                $deleteOld = filled($oldImage);
+            } elseif ($request->boolean('hapus_gambar')) {
+                $deleteOld = filled($oldImage);
             }
 
-            $article->save();
-        });
+            DB::transaction(function () use ($article, $data, $request, $newImage) {
+                if ($data['is_featured']) {
+                    Article::whereKeyNot($article->id)
+                        ->where('is_featured', true)
+                        ->update(['is_featured' => false]);
+                }
+
+                $article->fill($data);
+
+                if ($newImage !== null) {
+                    $article->image_path = $newImage;
+                } elseif ($request->boolean('hapus_gambar')) {
+                    $article->image_path = null;
+                }
+
+                $article->save();
+            });
+        } catch (\Throwable $e) {
+            if ($newImage !== null) {
+                $this->images->delete($newImage);
+            }
+
+            throw $e;
+        }
+
+        if ($deleteOld) {
+            $this->images->delete($oldImage);
+        }
 
         return redirect()->route('admin.berita.index')->with('success', 'Berita berhasil diperbarui.');
     }
@@ -157,10 +213,15 @@ class ArticleController extends Controller
     public function feature(Article $article): RedirectResponse
     {
         $target = ! $article->is_featured;
-        if ($target) {
-            Article::where('is_featured', true)->update(['is_featured' => false]);
-        }
-        $article->update(['is_featured' => $target]);
+
+        DB::transaction(function () use ($article, $target) {
+            if ($target) {
+                Article::whereKeyNot($article->id)
+                    ->where('is_featured', true)
+                    ->update(['is_featured' => false]);
+            }
+            $article->update(['is_featured' => $target]);
+        });
 
         return back()->with('success', $target ? 'Berita dijadikan sorotan utama.' : 'Sorotan utama dilepas.');
     }
@@ -172,7 +233,13 @@ class ArticleController extends Controller
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255', 'regex:/^[a-z0-9\-]*$/'],
+            'slug' => [
+                'nullable',
+                'string',
+                'max:255',
+                'regex:/^[a-z0-9\-]*$/',
+                Rule::unique('articles', 'slug')->ignore($article?->id),
+            ],
             'excerpt' => ['nullable', 'string', 'max:500'],
             'content' => ['required', 'string', 'min:20'],
             'status' => ['required', 'in:published,draft'],
@@ -180,18 +247,19 @@ class ArticleController extends Controller
             'published_at' => ['nullable', 'date'],
             'article_category_id' => ['nullable', 'integer', 'exists:article_categories,id'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
-        ], [], [
+        ], [
+            'image.max' => 'Ukuran gambar maksimal 4 MB.',
+        ], [
             'title' => 'judul berita',
             'content' => 'isi berita',
             'image' => 'gambar sampul',
-            'image.max' => 'Ukuran gambar maksimal 4 MB.',
         ]);
 
         return [
             'title' => $data['title'],
             'slug' => filled($data['slug'] ?? null) ? Str::slug($data['slug']) : null,
             'excerpt' => $data['excerpt'] ?? null,
-            'content' => $data['content'],
+            'content' => HtmlSanitizer::clean($data['content']),
             'status' => $data['status'],
             'is_featured' => $request->boolean('is_featured'),
             'published_at' => $data['published_at'] ?? null,

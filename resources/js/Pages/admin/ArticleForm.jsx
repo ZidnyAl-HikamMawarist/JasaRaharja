@@ -1,11 +1,11 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import AdminLayout from '../../Layouts/AdminLayout';
 
 export default function ArticleForm({ activeMenu, title, stats, article, categories }) {
     const isEdit = !!article;
 
-    const { data, setData, post, put, processing, errors, clearErrors } = useForm({
+    const { data, setData, post, transform, processing, errors, clearErrors } = useForm({
         title: article?.title ?? '',
         slug: article?.slug ?? '',
         excerpt: article?.excerpt ?? '',
@@ -15,29 +15,36 @@ export default function ArticleForm({ activeMenu, title, stats, article, categor
         published_at: article?.published_at ?? new Date().toISOString().slice(0, 10),
         article_category_id: article?.article_category_id ?? categories[0]?.id ?? '',
         image: null,
+        hapus_gambar: false,
     });
 
     const [preview, setPreview] = useState(article?.image ?? null);
     const fileRef = useRef(null);
 
     useEffect(() => {
-        if (data.image) {
-            setPreview(URL.createObjectURL(data.image));
-        }
+        if (!data.image) return;
+        const objectUrl = URL.createObjectURL(data.image);
+        setPreview(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
     }, [data.image]);
 
     const submit = (e) => {
         e.preventDefault();
-        const payload = { ...data };
-        if (isEdit) {
-            put(`/admin/berita/${article.id}`, payload);
-        } else {
-            post('/admin/berita', payload);
-        }
+        transform((formData) => {
+            const out = { ...formData };
+            if (!out.image) {
+                delete out.image;
+            }
+            return isEdit ? { ...out, _method: 'put' } : out;
+        });
+        post(isEdit ? `/admin/berita/${article.id}` : '/admin/berita', {
+            forceFormData: true,
+        });
     };
 
     const autoSlug = (value) => {
-        setData({
+        setData((prev) => ({
+            ...prev,
             title: value,
             slug: value
                 .toLowerCase()
@@ -45,7 +52,7 @@ export default function ArticleForm({ activeMenu, title, stats, article, categor
                 .trim()
                 .replace(/\s+/g, '-')
                 .slice(0, 120),
-        });
+        }));
     };
 
     return (
@@ -154,6 +161,9 @@ export default function ArticleForm({ activeMenu, title, stats, article, categor
                                     onChange={(e) => setData('published_at', e.target.value)}
                                     className="input"
                                 />
+                                {errors.published_at && (
+                                    <p className="mt-1.5 text-sm text-rose-600">{errors.published_at}</p>
+                                )}
                             </div>
 
                             <div>
@@ -235,6 +245,7 @@ export default function ArticleForm({ activeMenu, title, stats, article, categor
                             <label className="mt-4 flex items-start gap-2.5 border-t border-slate-100 pt-4">
                                 <input
                                     type="checkbox"
+                                    checked={Boolean(data.hapus_gambar)}
                                     onChange={(e) => setData('hapus_gambar', e.target.checked)}
                                     className="mt-0.5 size-4 rounded border-slate-300 text-rose-600 focus:ring-rose-300"
                                 />
