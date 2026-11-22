@@ -124,7 +124,7 @@
         </div>
         <div class="kotak">
             <div class="label">Siap Lelang (&ge; 5 Th)</div>
-            <div class="nilai" style="color: #b45309">{{ $assets->filter(fn($a) => $a->acquisition_date && $a->acquisition_date->diffInYears(now()) >= 5)->count() }}</div>
+            <div class="nilai" style="color: #b45309">{{ $assets->filter(fn($a) => $a->acquisition_date && max(0, (int) $a->acquisition_date->diffInYears(now(), false)) >= 5)->count() }}</div>
         </div>
         <div class="kotak">
             <div class="label">Nilai Perolehan</div>
@@ -162,7 +162,7 @@
                     <td class="num">
                         @if ($asset->acquisition_date)
                             @php
-                                $diffY = (int) $asset->acquisition_date->diffInYears(now());
+                                $diffY = max(0, (int) $asset->acquisition_date->diffInYears(now(), false));
                             @endphp
                             {{ $diffY }} Thn
                             @if ($diffY >= 5)

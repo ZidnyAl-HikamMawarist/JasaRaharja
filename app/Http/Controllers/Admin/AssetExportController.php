@@ -6,10 +6,12 @@ use App\Exports\AssetsExport;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\Setting;
+use App\Support\SpreadsheetSanitizer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AssetExportController extends Controller
@@ -49,14 +51,16 @@ class AssetExportController extends Controller
         );
     }
 
-    public function excel(Request $request)
+    public function excel(Request $request): BinaryFileResponse
     {
         return Excel::download(new AssetsExport($this->filters($request)), $this->filename('xlsx'));
     }
 
     public function csv(Request $request): StreamedResponse
     {
-        return response()->streamDownload(function () use ($request) {
+        $filters = $this->filters($request);
+
+        return response()->streamDownload(function () use ($filters) {
             $handle = fopen('php://output', 'wb');
             fwrite($handle, "\xEF\xBB\xBF");
 
@@ -65,13 +69,13 @@ class AssetExportController extends Controller
                 'Lokasi Penempatan', 'Kondisi', 'Tanggal Perolehan', 'Umur Aset', 'Status Usulan', 'Nilai Perolehan (Rp)', 'Catatan',
             ], ';');
 
-            Asset::query()->with('category')->filter($this->filters($request))->orderBy('asset_code')
+            Asset::query()->with('category')->filter($filters)->orderBy('asset_code')
                 ->cursor()
                 ->each(function (Asset $a, int $i) use ($handle) {
                     $ageStr = '-';
                     $statusUsulan = 'Aktif';
                     if ($a->acquisition_date) {
-                        $diffY = (int) $a->acquisition_date->diffInYears(now());
+                        $diffY = max(0, (int) $a->acquisition_date->diffInYears(now(), false));
                         $ageStr = $diffY.' Tahun';
                         if ($diffY >= 5) {
                             $statusUsulan = 'Siap Lelang / Jual (≥ 5 Th)';
@@ -80,17 +84,17 @@ class AssetExportController extends Controller
 
                     fputcsv($handle, [
                         $i + 1,
-                        $a->asset_code,
-                        $a->name,
-                        $a->category?->name ?? '-',
-                        $a->brand_spec ?: '-',
-                        $a->location,
-                        $a->status_label,
+                        SpreadsheetSanitizer::cell($a->asset_code),
+                        SpreadsheetSanitizer::cell($a->name),
+                        SpreadsheetSanitizer::cell($a->category?->name ?? '-'),
+                        SpreadsheetSanitizer::cell($a->brand_spec ?: '-'),
+                        SpreadsheetSanitizer::cell($a->location),
+                        SpreadsheetSanitizer::cell($a->status_label),
                         $a->acquisition_date?->format('d-m-Y') ?? '-',
                         $ageStr,
                         $statusUsulan,
                         $a->acquisition_value !== null ? (float) $a->acquisition_value : '',
-                        $a->notes ?: '-',
+                        SpreadsheetSanitizer::cell($a->notes ?: '-'),
                     ], ';');
                 });
 

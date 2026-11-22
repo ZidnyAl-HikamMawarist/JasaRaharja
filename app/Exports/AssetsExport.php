@@ -3,10 +3,15 @@
 namespace App\Exports;
 
 use App\Models\Asset;
+use App\Support\SpreadsheetSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithCustomStartCell;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -14,13 +19,26 @@ use PhpOffice\PhpSpreadsheet\Style\Color;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class AssetsExport implements FromQuery, WithHeadings, WithMapping, WithTitle
+class AssetsExport implements FromQuery, WithColumnWidths, WithCustomStartCell, WithEvents, WithHeadings, WithMapping, WithStyles, WithTitle
 {
     private const HEADING_ROW = 2;
 
     private const FIRST_DATA_ROW = 3;
 
+    private int $rowNumber = 0;
+
+    /** @var array<int, string> */
+    private array $rowConditions = [];
+
+    /**
+     * @param  array<string, mixed>  $filters
+     */
     public function __construct(private readonly array $filters = []) {}
+
+    public function startCell(): string
+    {
+        return 'A2';
+    }
 
     public function query(): Builder
     {
@@ -29,7 +47,7 @@ class AssetsExport implements FromQuery, WithHeadings, WithMapping, WithTitle
 
     public function title(): string
     {
-        return 'REKAPITULASI INVENTARIS ASET TETAP';
+        return 'Inventaris Aset Tetap';
     }
 
     public function headings(): array
@@ -50,17 +68,16 @@ class AssetsExport implements FromQuery, WithHeadings, WithMapping, WithTitle
         ];
     }
 
-    private int $rowNumber = 0;
-
     public function map(mixed $row): array
     {
         /** @var Asset $row */
         $this->rowNumber++;
+        $this->rowConditions[] = $row->condition_status;
 
         $ageStr = '-';
         $statusUsulan = 'Aktif';
         if ($row->acquisition_date) {
-            $diffY = (int) $row->acquisition_date->diffInYears(now());
+            $diffY = max(0, (int) $row->acquisition_date->diffInYears(now(), false));
             $ageStr = $diffY.' Tahun';
             if ($diffY >= 5) {
                 $statusUsulan = 'Siap Lelang / Jual (≥ 5 Th)';
@@ -69,17 +86,17 @@ class AssetsExport implements FromQuery, WithHeadings, WithMapping, WithTitle
 
         return [
             $this->rowNumber,
-            $row->asset_code,
-            $row->name,
-            $row->category?->name ?? '-',
-            $row->brand_spec ?: '-',
-            $row->location,
-            $row->status_label,
+            SpreadsheetSanitizer::cell($row->asset_code),
+            SpreadsheetSanitizer::cell($row->name),
+            SpreadsheetSanitizer::cell($row->category?->name ?? '-'),
+            SpreadsheetSanitizer::cell($row->brand_spec ?: '-'),
+            SpreadsheetSanitizer::cell($row->location),
+            SpreadsheetSanitizer::cell($row->status_label),
             $row->acquisition_date?->format('d-m-Y') ?? '-',
             $ageStr,
             $statusUsulan,
             $row->acquisition_value !== null ? (float) $row->acquisition_value : null,
-            $row->notes ?: '-',
+            SpreadsheetSanitizer::cell($row->notes ?: '-'),
         ];
     }
 
@@ -121,8 +138,18 @@ class AssetsExport implements FromQuery, WithHeadings, WithMapping, WithTitle
     public function columnWidths(): array
     {
         return [
-            'A' => 5, 'B' => 22, 'C' => 30, 'D' => 20, 'E' => 24,
-            'F' => 22, 'G' => 16, 'H' => 16, 'I' => 20, 'J' => 28,
+            'A' => 6,
+            'B' => 24,
+            'C' => 30,
+            'D' => 20,
+            'E' => 24,
+            'F' => 20,
+            'G' => 15,
+            'H' => 17,
+            'I' => 14,
+            'J' => 26,
+            'K' => 20,
+            'L' => 28,
         ];
     }
 
@@ -133,13 +160,14 @@ class AssetsExport implements FromQuery, WithHeadings, WithMapping, WithTitle
                 $sheet = $event->sheet->getDelegate();
                 $widths = $this->columnWidths();
 
-                foreach ($sheet->getColumnIterator() as $column) {
-                    $letter = $column->getColumnIndex();
-                    $sheet->getColumn($letter)->setAutoSize(false);
-                    $sheet->getColumn($letter)->setWidth($widths[$letter] ?? 16);
+                foreach ($widths as $letter => $width) {
+                    $sheet->getColumnDimension($letter)->setAutoSize(false);
+                    $sheet->getColumnDimension($letter)->setWidth($width);
                 }
 
-                $lastColumn = 'J';
+                $lastColumn = 'L';
+                $sheet->setCellValue('A1', 'REKAPITULASI INVENTARIS ASET TETAP');
+                $sheet->mergeCells("A1:{$lastColumn}1");
                 $sheet->getStyle("A1:{$lastColumn}1")
                     ->getAlignment()
                     ->setHorizontal('center')
@@ -153,28 +181,31 @@ class AssetsExport implements FromQuery, WithHeadings, WithMapping, WithTitle
                     'rusak' => 'FFB91C1C',
                 ];
 
-                $assets = $this->query()->get();
-
-                foreach ($assets as $i => $asset) {
+                foreach ($this->rowConditions as $i => $conditionStatus) {
                     $row = self::FIRST_DATA_ROW + $i;
 
                     $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal('center');
                     $sheet->getStyle("H{$row}")->getAlignment()->setHorizontal('center');
-                    $sheet->getStyle("I{$row}")
+                    $sheet->getStyle("K{$row}")
                         ->getNumberFormat()
                         ->setFormatCode('#,##0');
                     $sheet->getStyle("G{$row}")
                         ->getFont()
                         ->setBold(true)
-                        ->getColor()->setARGB($conditionColors[$asset->condition_status] ?? 'FF334155');
+                        ->getColor()->setARGB($conditionColors[$conditionStatus] ?? 'FF334155');
                 }
 
-                if ($assets->isNotEmpty()) {
-                    $lastRow = self::FIRST_DATA_ROW + $assets->count() - 1;
-                    $sheet->getStyle("A3:J{$lastRow}")->getBorders()->getOutline()->setBorderStyle(Border::BORDER_THIN);
+                if ($this->rowConditions !== []) {
+                    $lastRow = self::FIRST_DATA_ROW + count($this->rowConditions) - 1;
+                    $sheet->getStyle("A3:{$lastColumn}{$lastRow}")
+                        ->getBorders()
+                        ->getAllBorders()
+                        ->setBorderStyle(Border::BORDER_THIN)
+                        ->getColor()
+                        ->setARGB('FFCBD5E1');
                 }
 
-                $sheet->setFreezePane('A'.self::FIRST_DATA_ROW);
+                $sheet->freezePane('A'.self::FIRST_DATA_ROW);
             },
         ];
     }
