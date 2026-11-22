@@ -171,16 +171,6 @@ export default function Login({ flash }) {
                                 {processing ? 'Memproses...' : 'Masuk'}
                             </button>
                         </form>
-
-                        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                                Akun demo
-                            </p>
-                            <p className="mt-1.5 text-sm text-slate-700">
-                                Username <span className="font-semibold">admin</span> &middot; Kata sandi{' '}
-                                <span className="font-semibold">JasaRaharja2026!</span>
-                            </p>
-                        </div>
                     </div>
 
                     <p className="mt-6 text-center text-sm text-slate-500">
