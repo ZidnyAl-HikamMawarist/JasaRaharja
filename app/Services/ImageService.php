@@ -5,7 +5,9 @@ namespace App\Services;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Intervention\Image\Laravel\Facades\Image;
+use Intervention\Image\Drivers\Gd\Driver as GdDriver;
+use Intervention\Image\Format;
+use Intervention\Image\ImageManager;
 
 class ImageService
 {
@@ -20,18 +22,20 @@ class ImageService
      */
     public function store(UploadedFile $file, string $folder): string
     {
+        $cleanFolder = trim($folder, '/');
         $slug = Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)) ?: 'gambar';
-        $name = $folder.'/'.now()->format('Y/m').'/'.$slug.'-'.Str::random(6).'.webp';
+        $name = $cleanFolder.'/'.now()->format('Y/m').'/'.$slug.'-'.Str::random(6).'.webp';
 
-        $image = Image::read($file->getRealPath());
+        $manager = ImageManager::usingDriver(GdDriver::class);
+        $image = $manager->decodePath($file->getRealPath());
 
-        $image->scaleDown(self::MAX_WIDTH, self::MAX_HEIGHT)
-            ->toWebp(quality: 82)
-            ->save(Storage::disk('public')->path($name));
+        $main = $image->scaleDown(self::MAX_WIDTH, self::MAX_HEIGHT)
+            ->encodeUsingFormat(Format::WEBP, quality: 82);
+        Storage::disk('public')->put($name, (string) $main);
 
-        $image->scaleDown(480, 480)
-            ->toWebp(quality: 78)
-            ->save(Storage::disk('public')->path($this->thumbPath($name)));
+        $thumb = $image->scaleDown(480, 480)
+            ->encodeUsingFormat(Format::WEBP, quality: 78);
+        Storage::disk('public')->put($this->thumbPath($name), (string) $thumb);
 
         return $name;
     }
@@ -51,7 +55,15 @@ class ImageService
 
     public function thumbUrl(?string $path): ?string
     {
-        return filled($path) ? asset('storage/'.$this->thumbPath($path)) : null;
+        if (blank($path)) {
+            return null;
+        }
+
+        $thumb = $this->thumbPath($path);
+
+        return Storage::disk('public')->exists($thumb)
+            ? asset('storage/'.$thumb)
+            : $this->url($path);
     }
 
     public function delete(?string $path): void
