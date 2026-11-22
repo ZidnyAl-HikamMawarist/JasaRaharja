@@ -1,14 +1,14 @@
 <?php
 
+use App\Http\Controllers\Admin\ArticleCategoryController;
+use App\Http\Controllers\Admin\ArticleController;
+use App\Http\Controllers\Admin\AssetCategoryController;
 use App\Http\Controllers\Admin\AssetController;
 use App\Http\Controllers\Admin\AssetExportController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GalleryCategoryController;
 use App\Http\Controllers\Admin\GalleryPhotoController;
 use App\Http\Controllers\Admin\SettingController;
-use App\Http\Controllers\Admin\ArticleController;
-use App\Http\Controllers\Admin\AssetCategoryController;
-use App\Http\Controllers\Admin\ArticleCategoryController;
 use App\Http\Controllers\Admin\VisitorController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Public\ArticleController as PublicArticleController;
@@ -33,7 +33,9 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
 Route::prefix('admin')->name('admin.')->middleware('admin.auth')->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 
-    Route::resource('berita', ArticleController::class)->parameters(['berita' => 'article']);
+    Route::resource('berita', ArticleController::class)
+        ->except(['show'])
+        ->parameters(['berita' => 'article']);
     Route::match(['patch', 'post'], 'berita/{article}/toggle', [ArticleController::class, 'toggle'])
         ->name('berita.toggle');
     Route::match(['patch', 'post'], 'berita/{article}/feature', [ArticleController::class, 'feature'])
@@ -43,21 +45,25 @@ Route::prefix('admin')->name('admin.')->middleware('admin.auth')->group(function
         ->except(['show', 'create', 'edit'])
         ->parameters(['kategori-berita' => 'category']);
 
-    Route::resource('galeri', GalleryPhotoController::class);
+    Route::resource('galeri', GalleryPhotoController::class)
+        ->except(['show'])
+        ->parameters(['galeri' => 'photo']);
     Route::resource('kategori-galeri', GalleryCategoryController::class)
         ->except(['show', 'create', 'edit'])
         ->parameters(['kategori-galeri' => 'category']);
-
-    Route::resource('inventaris', AssetController::class);
-    Route::resource('kategori-aset', AssetCategoryController::class)
-        ->except(['show', 'create', 'edit'])
-        ->parameters(['kategori-aset' => 'category']);
 
     Route::prefix('inventaris/ekspor')->name('inventaris.ekspor.')->group(function () {
         Route::get('excel', [AssetExportController::class, 'excel'])->name('excel');
         Route::get('csv', [AssetExportController::class, 'csv'])->name('csv');
         Route::get('pdf', [AssetExportController::class, 'pdf'])->name('pdf');
     });
+
+    Route::resource('inventaris', AssetController::class)
+        ->except(['show'])
+        ->parameters(['inventaris' => 'asset']);
+    Route::resource('kategori-aset', AssetCategoryController::class)
+        ->except(['show', 'create', 'edit'])
+        ->parameters(['kategori-aset' => 'category']);
 
     Route::get('pengunjung', [VisitorController::class, 'index'])->name('visitors.index');
     Route::delete('pengunjung/{visitor}', [VisitorController::class, 'destroy'])->name('visitors.destroy');

@@ -15,7 +15,6 @@ export default function AssetForm({ activeMenu, title, stats, asset, categories,
         acquisition_value: asset?.acquisition_value ?? '',
         condition_status: asset?.condition_status ?? 'baik',
         notes: asset?.notes ?? '',
-        image: null,
     });
 
     const [locationMode, setLocationMode] = useState(
@@ -89,6 +88,9 @@ export default function AssetForm({ activeMenu, title, stats, asset, categories,
                                     onChange={(e) => setData('brand_spec', e.target.value)}
                                     className="input"
                                 />
+                                {errors.brand_spec && (
+                                    <p className="mt-1.5 text-sm text-rose-600">{errors.brand_spec}</p>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -151,7 +153,7 @@ export default function AssetForm({ activeMenu, title, stats, asset, categories,
                                             className="input"
                                             required
                                         />
-                                        {locationMode === 'existing' && (
+                                        {locations.length > 0 && (
                                             <button
                                                 type="button"
                                                 onClick={() => setLocationMode('existing')}
@@ -176,6 +178,9 @@ export default function AssetForm({ activeMenu, title, stats, asset, categories,
                                     onChange={(e) => setData('acquisition_date', e.target.value)}
                                     className="input"
                                 />
+                                {errors.acquisition_date && (
+                                    <p className="mt-1.5 text-sm text-rose-600">{errors.acquisition_date}</p>
+                                )}
                             </div>
 
                             <div>
@@ -205,6 +210,9 @@ export default function AssetForm({ activeMenu, title, stats, asset, categories,
                             placeholder="Keterangan tambahan kondisi atau riwayat perbaikan..."
                             className="input mt-4"
                         />
+                        {errors.notes && (
+                            <p className="mt-1.5 text-sm text-rose-600">{errors.notes}</p>
+                        )}
                     </div>
                 </div>
 

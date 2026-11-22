@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\AssetCategory;
-use App\Models\AssetCondition;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -82,7 +82,6 @@ class AssetController extends Controller
             'asset_code' => $data['asset_code'] ?: Asset::generateCode($data['asset_category_id']),
         ]);
 
-
         return redirect()->route('admin.inventaris.index')
             ->with('success', 'Aset '.$asset->asset_code.' berhasil ditambahkan.');
     }
@@ -111,7 +110,7 @@ class AssetController extends Controller
 
     public function update(Request $request, Asset $asset): RedirectResponse
     {
-        $data = $this->validated($request);
+        $data = $this->validated($request, $asset);
 
         if (blank($data['asset_code'] ?? null)) {
             unset($data['asset_code']);
@@ -133,10 +132,20 @@ class AssetController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Asset $asset = null): array
     {
+        if (filled($request->input('asset_code'))) {
+            $request->merge(['asset_code' => strtoupper(trim((string) $request->input('asset_code')))]);
+        }
+
         $data = $request->validate([
-            'asset_code' => ['nullable', 'string', 'max:50', 'regex:/^[A-Za-z0-9\/\-]+$/'],
+            'asset_code' => [
+                'nullable',
+                'string',
+                'max:50',
+                'regex:/^[A-Za-z0-9\/\-]+$/',
+                Rule::unique('assets', 'asset_code')->ignore($asset?->id),
+            ],
             'asset_category_id' => ['required', 'integer', 'exists:asset_categories,id'],
             'name' => ['required', 'string', 'max:150'],
             'brand_spec' => ['nullable', 'string', 'max:200'],
@@ -146,6 +155,7 @@ class AssetController extends Controller
             'condition_status' => ['required', 'in:baik,servis,rusak'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ], [], [
+            'asset_code' => 'kode aset',
             'asset_category_id' => 'kategori aset',
             'name' => 'nama barang',
             'location' => 'lokasi penempatan',
@@ -179,8 +189,8 @@ class AssetController extends Controller
         $isAuctionEligible = false;
 
         if ($a->acquisition_date) {
-            $diffYears = (int) $a->acquisition_date->diffInYears($now);
-            $diffMonthsTotal = (int) $a->acquisition_date->diffInMonths($now);
+            $diffYears = max(0, (int) $a->acquisition_date->diffInYears($now, false));
+            $diffMonthsTotal = max(0, (int) $a->acquisition_date->diffInMonths($now, false));
             $diffMonths = $diffMonthsTotal % 12;
             $ageYears = $diffYears;
             $isAuctionEligible = $diffYears >= 5;
@@ -244,11 +254,11 @@ class AssetController extends Controller
             'status' => $filters['status'] ?? null,
             'location' => $filters['lokasi'] ?? null,
         ])->whereNotNull('acquisition_date')
-            ->where('acquisition_date', '<=', now()->subYears(5))
+            ->whereDate('acquisition_date', '<=', now()->subYears(5)->toDateString())
             ->count();
 
         return [
-            'total' => $base()->count(),
+            'total' => (int) $counts->sum(),
             'baik' => (int) ($counts['baik'] ?? 0),
             'servis' => (int) ($counts['servis'] ?? 0),
             'rusak' => (int) ($counts['rusak'] ?? 0),
