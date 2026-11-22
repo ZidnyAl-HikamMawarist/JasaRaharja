@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -37,6 +38,17 @@ class AuthenticatedSessionController extends Controller
         $field = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
 
         if (! Auth::attempt([$field => $login, 'password' => $credentials['password']], $request->boolean('remember'))) {
+            throw ValidationException::withMessages([
+                'login' => 'Username atau kata sandi tidak sesuai.',
+            ]);
+        }
+
+        $primaryId = User::query()->orderBy('id')->value('id');
+        if ((int) Auth::id() !== (int) $primaryId) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
             throw ValidationException::withMessages([
                 'login' => 'Username atau kata sandi tidak sesuai.',
             ]);
