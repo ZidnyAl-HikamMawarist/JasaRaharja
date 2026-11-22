@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AssetCategory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -63,9 +64,13 @@ class AssetCategoryController extends Controller
      */
     private function validated(Request $request, ?AssetCategory $category = null): array
     {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:100', 'unique:asset_categories,name'.($category ? ','.$category->id : '')],
-            'code' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9]+$/', 'unique:asset_categories,code'.($category ? ','.$category->id : '')],
+        if (filled($request->input('code'))) {
+            $request->merge(['code' => strtoupper(trim((string) $request->input('code')))]);
+        }
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100', Rule::unique('asset_categories', 'name')->ignore($category?->id)],
+            'code' => ['required', 'string', 'max:30', 'regex:/^[A-Z0-9]+$/', Rule::unique('asset_categories', 'code')->ignore($category?->id)],
             'description' => ['nullable', 'string', 'max:500'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:999'],
         ], [
@@ -74,5 +79,12 @@ class AssetCategoryController extends Controller
             'name' => 'nama kategori',
             'code' => 'kode kategori',
         ]);
+
+        return [
+            'name' => $data['name'],
+            'code' => strtoupper($data['code']),
+            'description' => $data['description'] ?? null,
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+        ];
     }
 }

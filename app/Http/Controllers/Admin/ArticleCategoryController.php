@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ArticleCategory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -42,7 +43,7 @@ class ArticleCategoryController extends Controller
 
     public function update(Request $request, ArticleCategory $category): RedirectResponse
     {
-        $category->update($this->validated($request));
+        $category->update($this->validated($request, $category));
 
         return back()->with('success', 'Kategori diperbarui.');
     }
@@ -57,12 +58,18 @@ class ArticleCategoryController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function validated(Request $request): array
+    private function validated(Request $request, ?ArticleCategory $category = null): array
     {
-        return $request->validate([
-            'name' => ['required', 'string', 'max:100'],
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100', Rule::unique('article_categories', 'name')->ignore($category?->id)],
             'color' => ['nullable', 'string', 'max:20', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:999'],
         ], [], ['name' => 'nama kategori']);
+
+        return [
+            'name' => $data['name'],
+            'color' => filled($data['color'] ?? null) ? $data['color'] : '#2563eb',
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+        ];
     }
 }
