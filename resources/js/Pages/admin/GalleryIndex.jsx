@@ -260,10 +260,10 @@ export default function GalleryIndex({
                 {photos.data.map((photo) => (
                     <div
                         key={photo.id}
-                        className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs hover:shadow-lg transition-all duration-200"
+                        className="group relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white shadow-xs hover:shadow-lg transition-all duration-200"
                     >
                         {/* Image Preview with Hover Zoom */}
-                        <div className="relative aspect-4/3 overflow-hidden bg-slate-100">
+                        <div className="relative aspect-4/3 overflow-hidden rounded-t-2xl bg-slate-100">
                             {photo.thumb || photo.image ? (
                                 <img
                                     src={photo.thumb ?? photo.image}
@@ -384,7 +384,7 @@ export default function GalleryIndex({
             )}
 
             <Pagination
-                meta={photos.meta}
+                meta={photos}
                 params={{
                     q: filters.q || undefined,
                     kategori: filters.kategori || undefined,

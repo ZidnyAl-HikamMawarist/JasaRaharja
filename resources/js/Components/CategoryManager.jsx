@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import AdminLayout from '../Layouts/AdminLayout';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -9,7 +9,6 @@ export default function CategoryManager({
     stats,
     categories,
     singular,
-    plural,
     endpoint,
     colorField = false,
     codeField = false,

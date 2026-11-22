@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import {
     Users,
@@ -11,13 +11,8 @@ import {
     Search,
     RotateCcw,
     Trash2,
-    Globe,
-    ExternalLink,
     Clock,
     Activity,
-    ShieldCheck,
-    Radio,
-    Filter,
 } from 'lucide-react';
 import AdminLayout from '../../Layouts/AdminLayout';
 import Pagination from '../../Components/Pagination';
@@ -225,17 +220,18 @@ export default function VisitorIndex({
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                         {topPages.map((p, idx) => (
-                            <Link
+                            <a
                                 key={idx}
                                 href={p.url}
                                 target="_blank"
+                                rel="noreferrer"
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 transition"
                             >
                                 <span className="font-mono text-blue-600">{p.url}</span>
                                 <span className="rounded-full bg-white border border-slate-200 px-1.5 py-0.2 text-[10px] font-bold tabular-nums text-slate-600">
                                     {p.count}x
                                 </span>
-                            </Link>
+                            </a>
                         ))}
                     </div>
                 </div>
@@ -440,9 +436,9 @@ export default function VisitorIndex({
                 </div>
 
                 {/* Pagination */}
-                {visitors.meta && (
+                {visitors?.last_page > 1 && (
                     <div className="border-t border-slate-200/80 p-4">
-                        <Pagination meta={visitors.meta} params={filters} />
+                        <Pagination meta={visitors} params={filters} />
                     </div>
                 )}
             </div>
@@ -456,7 +452,7 @@ export default function VisitorIndex({
                     confirmLabel="Hapus Log"
                     danger
                     onConfirm={() => handleDelete(deleteTarget.id)}
-                    onClose={() => setDeleteTarget(null)}
+                    onCancel={() => setDeleteTarget(null)}
                 />
             )}
 
@@ -469,7 +465,7 @@ export default function VisitorIndex({
                     confirmLabel="Bersihkan Semua"
                     danger
                     onConfirm={handleClearAll}
-                    onClose={() => setShowClearConfirm(false)}
+                    onCancel={() => setShowClearConfirm(false)}
                 />
             )}
         </AdminLayout>

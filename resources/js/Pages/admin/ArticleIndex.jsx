@@ -383,16 +383,18 @@ export default function ArticleIndex({
                                                     onClick={(e) => e.stopPropagation()}
                                                     className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-white shadow-xl border border-slate-200 z-50 py-1.5 text-left animate-in fade-in zoom-in-95 duration-100"
                                                 >
-                                                    <a
-                                                        href={`/berita/${article.slug}`}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition"
-                                                        onClick={() => setActiveActionId(null)}
-                                                    >
-                                                        <ExternalLink className="size-3.5 text-slate-400" />
-                                                        <span>Lihat di Publik</span>
-                                                    </a>
+                                                    {article.status === 'published' && (
+                                                        <a
+                                                            href={`/berita/${article.slug}`}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition"
+                                                            onClick={() => setActiveActionId(null)}
+                                                        >
+                                                            <ExternalLink className="size-3.5 text-slate-400" />
+                                                            <span>Lihat di Publik</span>
+                                                        </a>
+                                                    )}
 
                                                     <Link
                                                         href={`/admin/berita/${article.id}/edit`}
@@ -477,7 +479,7 @@ export default function ArticleIndex({
             </div>
 
             <Pagination
-                meta={articles.meta}
+                meta={articles}
                 params={{
                     q: filters.q || undefined,
                     status: filters.status || undefined,

@@ -544,7 +544,7 @@ export default function AssetIndex({
             </div>
 
             <Pagination
-                meta={assets.meta}
+                meta={assets}
                 params={{
                     q: filters.q || undefined,
                     kategori: filters.kategori || undefined,

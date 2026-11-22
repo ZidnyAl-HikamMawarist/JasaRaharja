@@ -8,13 +8,10 @@ import {
     Image,
     ArrowRight,
     Eye,
-    TrendingUp,
     Layers,
     FolderArchive,
     Car,
     Monitor,
-    BarChart3,
-    ExternalLink,
     Calendar,
     ArrowUpRight,
 } from 'lucide-react';
@@ -32,7 +29,7 @@ const cardConfigs = {
     },
     'Aset Kondisi Baik': {
         icon: CheckCircle2,
-        href: '/admin/inventaris?condition=baik',
+        href: '/admin/inventaris?status=baik',
         accentBar: 'bg-emerald-500',
         iconBg: 'bg-emerald-50 text-emerald-600 border border-emerald-200/60',
         badgeBg: 'bg-emerald-50 text-emerald-700 border border-emerald-200/60',
@@ -41,7 +38,7 @@ const cardConfigs = {
     },
     'Perlu Servis': {
         icon: Wrench,
-        href: '/admin/inventaris?condition=servis',
+        href: '/admin/inventaris?status=servis',
         accentBar: 'bg-amber-500',
         iconBg: 'bg-amber-50 text-amber-600 border border-amber-200/60',
         badgeBg: 'bg-amber-50 text-amber-700 border border-amber-200/60',
@@ -50,7 +47,7 @@ const cardConfigs = {
     },
     'Rusak Berat': {
         icon: AlertTriangle,
-        href: '/admin/inventaris?condition=rusak',
+        href: '/admin/inventaris?status=rusak',
         accentBar: 'bg-rose-500',
         iconBg: 'bg-rose-50 text-rose-600 border border-rose-200/60',
         badgeBg: 'bg-rose-50 text-rose-700 border border-rose-200/60',
