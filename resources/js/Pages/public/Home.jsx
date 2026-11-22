@@ -1,8 +1,7 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import PublicLayout from '../../Layouts/PublicLayout';
 import SectionHeading from '../../Components/SectionHeading';
 import ArticleCard from '../../Components/ArticleCard';
-import StatusBadge from '../../Components/StatusBadge';
 import HeroCarousel from '../../Components/HeroCarousel';
 
 export default function Home({
@@ -151,61 +150,10 @@ export default function Home({
     );
 }
 
-function HighlightImage({ url }) {
-    if (!url) {
-        return <div className="grid size-full place-items-center bg-gradient-to-br from-brand-100 to-sky-100 text-sm font-semibold text-brand-700">Dokumentasi</div>;
-    }
-    return (
-        <img
-            src={url}
-            alt=""
-            className="size-full object-cover transition duration-700 group-hover:scale-105"
-        />
-    );
-}
-
-function Stat({ value, label, suffix = '' }) {
-    return (
-        <div>
-            <dt className="text-2xl font-extrabold tracking-tight text-slate-900">
-                {Number(value ?? 0).toLocaleString('id-ID')}
-                {suffix}
-            </dt>
-            <dd className="mt-0.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {label}
-            </dd>
-        </div>
-    );
-}
-
-const tones = {
-    brand: 'bg-brand-50 text-brand-700',
-    emerald: 'bg-emerald-50 text-emerald-700',
-    amber: 'bg-amber-50 text-amber-700',
-    rose: 'bg-rose-50 text-rose-700',
-};
-
-function ConditionCard({ label, value, tone }) {
-    return (
-        <div className={`rounded-xl p-4 text-center ${tones[tone]}`}>
-            <p className="text-2xl font-extrabold">{value}</p>
-            <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide opacity-80">{label}</p>
-        </div>
-    );
-}
-
 function EmptyState({ text }) {
     return (
         <div className="mt-10 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
             <p className="text-sm text-slate-500">{text}</p>
         </div>
-    );
-}
-
-function Megaphone() {
-    return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-6" aria-hidden="true">
-            <path d="M3 11v2a1 1 0 001 1h2l4 4V6L6 10H4a1 1 0 00-1 1zM15 8a4 4 0 010 8M18 5a8 8 0 010 14" />
-        </svg>
     );
 }

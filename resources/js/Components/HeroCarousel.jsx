@@ -7,9 +7,7 @@ import {
     MessageCircle,
     PhoneCall,
     MapPin,
-    Clock,
     Hospital,
-    Phone,
 } from 'lucide-react';
 
 export default function HeroCarousel({ slides = [], site = {}, waNumber = '6281200000000' }) {
@@ -264,7 +262,7 @@ export default function HeroCarousel({ slides = [], site = {}, waNumber = '62812
                                         {currentSlide.title}
                                     </p>
                                     <p className="mt-1 text-sm text-slate-100 line-clamp-2 leading-relaxed">
-                                        {currentSlide.desc}
+                                        {currentSlide.desc || currentSlide.subheadline}
                                     </p>
                                 </div>
                             </div>

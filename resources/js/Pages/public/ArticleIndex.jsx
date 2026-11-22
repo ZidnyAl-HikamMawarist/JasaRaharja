@@ -25,8 +25,8 @@ export default function ArticleIndex({ activeMenu, site, waNumber, articles, fil
                     <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] text-brand-600">Arsip</p>
                     <h1 className="mt-1.5 sm:mt-2 text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900">Berita & Kegiatan</h1>
                     <p className="mt-2.5 sm:mt-3 max-w-2xl text-xs sm:text-base leading-relaxed text-slate-600">
-                        Dokumentasi kegiatan lapangan, Penyaluran santunan, dan sosialisasi Keselamatan
-                        Representation Tasikmalaya.
+                        Dokumentasi kegiatan lapangan, penyaluran santunan, dan sosialisasi keselamatan
+                        Perwakilan Tasikmalaya.
                     </p>
                 </div>
             </header>
@@ -125,7 +125,7 @@ export default function ArticleIndex({ activeMenu, site, waNumber, articles, fil
                                     ))}
                                 </div>
                                 <Pagination
-                                    meta={articles.meta}
+                                    meta={articles}
                                     params={{
                                         q: filters.q || undefined,
                                         kategori: filters.kategori || undefined,

@@ -87,7 +87,7 @@ export default function GalleryIndex({ activeMenu, site, waNumber, photos, filte
                         </div>
 
                         <Pagination
-                            meta={photos.meta}
+                            meta={photos}
                             params={{ kategori: filters.kategori || undefined }}
                         />
                     </>

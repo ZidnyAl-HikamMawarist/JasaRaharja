@@ -16,7 +16,7 @@ export default function Contact({ activeMenu, site, waNumber, officeHours, faqs,
                         Hubungi Kami
                     </h1>
                     <p className="mt-2.5 sm:mt-3 max-w-2xl text-xs sm:text-base leading-relaxed text-slate-600">
-                        Kunjungi Representation Tasikmalaya atau hubungi petugas melalui WhatsApp
+                        Kunjungi Perwakilan Tasikmalaya atau hubungi petugas melalui WhatsApp
                         untuk konsultasi cepat.
                     </p>
                 </div>
@@ -104,6 +104,7 @@ export default function Contact({ activeMenu, site, waNumber, officeHours, faqs,
                                     src={site.mapsEmbed}
                                     className="size-full"
                                     loading="lazy"
+                                    sandbox="allow-scripts allow-same-origin allow-popups"
                                     referrerPolicy="no-referrer-when-downgrade"
                                     title="Peta Lokasi Kantor"
                                 />
@@ -194,7 +195,7 @@ export default function Contact({ activeMenu, site, waNumber, officeHours, faqs,
                 <div className="mt-10 sm:mt-12 rounded-2xl bg-brand-800 p-6 sm:p-8 text-white">
                     <h2 className="text-lg sm:text-xl font-bold">Masih perlu informasi?</h2>
                     <p className="mt-2 max-w-2xl text-xs sm:text-sm leading-relaxed text-brand-100">
-                        Petugas Representation Tasikmalaya siap membantu pertanyaan seputar santunan
+                        Petugas Perwakilan Tasikmalaya siap membantu pertanyaan seputar santunan
                         dan prosedur pelaporan.
                     </p>
                     <div className="mt-5 sm:mt-6 flex flex-col gap-2.5 sm:flex-row">
