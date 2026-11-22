@@ -38,12 +38,14 @@ class VisitorLog extends Model
     {
         return $query
             ->when($filters['q'] ?? null, function (Builder $query, string $search) {
-                $query->where(function (Builder $q) use ($search) {
-                    $q->where('ip_address', 'like', "%{$search}%")
-                        ->orWhere('url', 'like', "%{$search}%")
-                        ->orWhere('platform', 'like', "%{$search}%")
-                        ->orWhere('browser', 'like', "%{$search}%")
-                        ->orWhere('country', 'like', "%{$search}%");
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $search);
+                $like = '%'.$escaped.'%';
+                $query->where(function (Builder $q) use ($like) {
+                    $q->where('ip_address', 'like', $like)
+                        ->orWhere('url', 'like', $like)
+                        ->orWhere('platform', 'like', $like)
+                        ->orWhere('browser', 'like', $like)
+                        ->orWhere('country', 'like', $like);
                 });
             })
             ->when($filters['device'] ?? null, function (Builder $query, string $device) {

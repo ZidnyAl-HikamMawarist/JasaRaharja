@@ -17,10 +17,16 @@ class VisitorController extends Controller
      */
     public function index(Request $request): Response
     {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'device' => ['nullable', 'in:all,mobile,desktop,tablet,bot'],
+            'date' => ['nullable', 'in:all,today,yesterday,7days,30days'],
+        ]);
+
         $filters = [
-            'q' => $request->input('q', ''),
-            'device' => $request->input('device', 'all'),
-            'date' => $request->input('date', 'all'),
+            'q' => $validated['q'] ?? '',
+            'device' => $validated['device'] ?? 'all',
+            'date' => $validated['date'] ?? 'all',
         ];
 
         $visitors = VisitorLog::query()
@@ -42,14 +48,19 @@ class VisitorController extends Controller
                 'time_ago' => $v->created_at?->diffForHumans(),
             ]);
 
-        $totalVisits = VisitorLog::count();
-        $uniqueIps = VisitorLog::distinct('ip_address')->count('ip_address');
-        $todayVisits = VisitorLog::today()->count();
-        $todayUnique = VisitorLog::today()->distinct('ip_address')->count('ip_address');
+        $allStats = VisitorLog::query()
+            ->selectRaw("
+                COUNT(*) as total_visits,
+                COUNT(DISTINCT ip_address) as unique_ips,
+                SUM(CASE WHEN device_type = 'mobile' THEN 1 ELSE 0 END) as mobile_count,
+                SUM(CASE WHEN device_type = 'desktop' THEN 1 ELSE 0 END) as desktop_count,
+                SUM(CASE WHEN device_type = 'tablet' THEN 1 ELSE 0 END) as tablet_count
+            ")
+            ->first();
 
-        $mobileCount = VisitorLog::where('device_type', 'mobile')->count();
-        $desktopCount = VisitorLog::where('device_type', 'desktop')->count();
-        $tabletCount = VisitorLog::where('device_type', 'tablet')->count();
+        $todayStats = VisitorLog::today()
+            ->selectRaw('COUNT(*) as today_visits, COUNT(DISTINCT ip_address) as today_unique')
+            ->first();
 
         // Top 5 Visited Pages
         $topPages = VisitorLog::query()
@@ -65,14 +76,14 @@ class VisitorController extends Controller
                 'visitors' => $visitors,
                 'filters' => $filters,
                 'metrics' => [
-                    'total_visits' => $totalVisits,
-                    'unique_ips' => $uniqueIps,
-                    'today_visits' => $todayVisits,
-                    'today_unique' => $todayUnique,
+                    'total_visits' => (int) ($allStats?->total_visits ?? 0),
+                    'unique_ips' => (int) ($allStats?->unique_ips ?? 0),
+                    'today_visits' => (int) ($todayStats?->today_visits ?? 0),
+                    'today_unique' => (int) ($todayStats?->today_unique ?? 0),
                     'device_stats' => [
-                        'mobile' => $mobileCount,
-                        'desktop' => $desktopCount,
-                        'tablet' => $tabletCount,
+                        'mobile' => (int) ($allStats?->mobile_count ?? 0),
+                        'desktop' => (int) ($allStats?->desktop_count ?? 0),
+                        'tablet' => (int) ($allStats?->tablet_count ?? 0),
                     ],
                 ],
                 'topPages' => $topPages,

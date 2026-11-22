@@ -25,7 +25,6 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'appName' => Setting::text('nama_instansi', 'Jasa Raharja'),
-            'settings' => Setting::all(),
             'auth' => $user ? [
                 'user' => [
                     'id' => $user->id,
@@ -33,10 +32,6 @@ class HandleInertiaRequests extends Middleware
                     'username' => $user->username,
                     'email' => $user->email,
                     'role_label' => $user->role_label,
-                ],
-                'flash' => [
-                    'success' => fn () => $request->session()->get('success'),
-                    'error' => fn () => $request->session()->get('error'),
                 ],
             ] : null,
             'flash' => [
