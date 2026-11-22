@@ -8,13 +8,9 @@ import {
     HelpCircle,
     Building2,
     User,
-    Check,
     Save,
-    ExternalLink,
     ShieldCheck,
     KeyRound,
-    UserCheck,
-    Calendar,
     Mail,
     Lock,
 } from 'lucide-react';
@@ -30,7 +26,9 @@ const TABS = [
     { key: 'akun', label: 'Akun Administrator', icon: User },
 ];
 
-export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
+const toBool = (v) => v === true || v === 1 || v === '1' || v === 'true' || v === 'on';
+
+export default function SettingsEdit({ activeMenu, title, stats, flat = {}, user }) {
     const getInitialTab = () => {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search);
@@ -43,7 +41,13 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
     };
 
     const [tab, setTab] = useState(getInitialTab);
-    const { data, setData, put, processing, errors } = useForm(flat);
+    const { data, setData, post, transform, processing, errors } = useForm({
+        ...flat,
+        hero_gambar: null,
+        profil_foto: null,
+        tampilkan_statistik: toBool(flat?.tampilkan_statistik),
+        tampilkan_ringkasan_aset: toBool(flat?.tampilkan_ringkasan_aset),
+    });
 
     const profileForm = useForm({
         name: user?.name || '',
@@ -55,6 +59,15 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
         password: '',
         password_confirmation: '',
     });
+
+    const userInitials =
+        (profileForm.data.name || user?.name || 'Administrator')
+            .split(' ')
+            .filter(Boolean)
+            .map((n) => n[0])
+            .slice(0, 2)
+            .join('')
+            .toUpperCase() || 'AK';
 
     useEffect(() => {
         if (user) {
@@ -92,29 +105,27 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
         }
     };
 
-    useEffect(() => {
-        const handler = (e) => {
-            const target = e.target;
-            if (!target.name) return;
-            setData(target.name, target.type === 'checkbox' ? target.checked : target.value);
-        };
-        document.addEventListener('input', handler);
-        return () => document.removeEventListener('input', handler);
-    }, [setData]);
-
     const submit = (e) => {
         e.preventDefault();
-        const form = new FormData();
-        Object.entries(data).forEach(([key, value]) => form.append(key, value));
-        const fileInput = document.getElementById('hero_gambar');
-        if (fileInput?.files?.length) {
-            form.append('hero_gambar', fileInput.files[0]);
-        }
-        const photoInput = document.getElementById('profil_foto');
-        if (photoInput?.files?.length) {
-            form.append('profil_foto', photoInput.files[0]);
-        }
-        put('/admin/pengaturan', form);
+        transform((formData) => {
+            const out = {
+                ...formData,
+                _method: 'put',
+                tampilkan_statistik: formData.tampilkan_statistik ? '1' : '0',
+                tampilkan_ringkasan_aset: formData.tampilkan_ringkasan_aset ? '1' : '0',
+            };
+            if (!(out.hero_gambar instanceof File)) {
+                delete out.hero_gambar;
+            }
+            if (!(out.profil_foto instanceof File)) {
+                delete out.profil_foto;
+            }
+            return out;
+        });
+        post('/admin/pengaturan', {
+            forceFormData: true,
+            preserveScroll: true,
+        });
     };
 
     const submitProfile = (e) => {
@@ -129,7 +140,9 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
 
     const set = (key) => (e) => setData(key, e.target.value);
     const setFile = (key) => (e) => setData(key, e.target.files?.[0] ?? null);
-    const val = (key) => flat[key] ?? '';
+    const val = (key) => data[key] ?? '';
+    const err = (key) => errors[key];
+    const errorList = Object.values(errors);
 
     return (
         <AdminLayout activeMenu={activeMenu} title={title} stats={stats}>
@@ -156,36 +169,47 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                     </div>
                 </div>
 
+                {errorList.length > 0 && tab !== 'akun' && (
+                    <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+                        <p className="font-bold">Terdapat kesalahan pada isian pengaturan:</p>
+                        <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                            {errorList.map((msg, i) => (
+                                <li key={i}>{msg}</li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+
                 <div className="mt-6">
                     {tab === 'hero' && (
                         <div className="grid gap-6 lg:grid-cols-2">
                             <Panel title="Identitas" icon="badge">
-                                <Field label="Nama Instansi" name="nama_instansi" value={val('nama_instansi')} onChange={set('nama_instansi')} />
-                                <Field label="Nama Kantor" name="nama_kantor" value={val('nama_kantor')} onChange={set('nama_kantor')} />
+                                <Field label="Nama Instansi" name="nama_instansi" value={val('nama_instansi')} onChange={set('nama_instansi')} error={err('nama_instansi')} />
+                                <Field label="Nama Kantor" name="nama_kantor" value={val('nama_kantor')} onChange={set('nama_kantor')} error={err('nama_kantor')} />
                             </Panel>
 
                             <Panel title="Hero Banner" icon="image">
-                                <Field label="Badge" name="hero_badge" value={val('hero_badge')} onChange={set('hero_badge')} />
-                                <Field label="Judul Hero" name="hero_judul" value={val('hero_judul')} onChange={set('hero_judul')} />
-                                <TextArea label="Subjudul" name="hero_subjudul" value={val('hero_subjudul')} onChange={set('hero_subjudul')} rows={3} />
-                                <FileField label="Gambar Hero" name="hero_gambar" current={val('hero_gambar')} onChange={setFile('hero_gambar')} />
+                                <Field label="Badge" name="hero_badge" value={val('hero_badge')} onChange={set('hero_badge')} error={err('hero_badge')} />
+                                <Field label="Judul Hero" name="hero_judul" value={val('hero_judul')} onChange={set('hero_judul')} error={err('hero_judul')} />
+                                <TextArea label="Subjudul" name="hero_subjudul" value={val('hero_subjudul')} onChange={set('hero_subjudul')} rows={3} error={err('hero_subjudul')} />
+                                <FileField label="Gambar Hero" name="hero_gambar" current={flat?.hero_gambar} onChange={setFile('hero_gambar')} error={err('hero_gambar')} />
                             </Panel>
 
                             <Panel title="Tombol Aksi" icon="link">
-                                <Field label="Label Tombol Utama" name="hero_cta_utama_label" value={val('hero_cta_utama_label')} onChange={set('hero_cta_utama_label')} />
-                                <Field label="URL Tombol Utama" name="hero_cta_utama_url" value={val('hero_cta_utama_url')} onChange={set('hero_cta_utama_url')} />
-                                <Field label="Label Tombol Kedua" name="hero_cta_kedua_label" value={val('hero_cta_kedua_label')} onChange={set('hero_cta_kedua_label')} />
-                                <Field label="URL Tombol Kedua (kosong = WhatsApp)" name="hero_cta_kedua_url" value={val('hero_cta_kedua_url')} onChange={set('hero_cta_kedua_url')} />
+                                <Field label="Label Tombol Utama" name="hero_cta_utama_label" value={val('hero_cta_utama_label')} onChange={set('hero_cta_utama_label')} error={err('hero_cta_utama_label')} />
+                                <Field label="URL Tombol Utama" name="hero_cta_utama_url" value={val('hero_cta_utama_url')} onChange={set('hero_cta_utama_url')} error={err('hero_cta_utama_url')} />
+                                <Field label="Label Tombol Kedua" name="hero_cta_kedua_label" value={val('hero_cta_kedua_label')} onChange={set('hero_cta_kedua_label')} error={err('hero_cta_kedua_label')} />
+                                <Field label="URL Tombol Kedua (kosong = WhatsApp)" name="hero_cta_kedua_url" value={val('hero_cta_kedua_url')} onChange={set('hero_cta_kedua_url')} error={err('hero_cta_kedua_url')} />
                             </Panel>
 
                             <Panel title="Maklumat Layanan" icon="info">
-                                <Field label="Judul Maklumat" name="maklumat_judul" value={val('maklumat_judul')} onChange={set('maklumat_judul')} />
-                                <TextArea label="Isi Maklumat" name="maklumat_isi" value={val('maklumat_isi')} onChange={set('maklumat_isi')} rows={5} />
+                                <Field label="Judul Maklumat" name="maklumat_judul" value={val('maklumat_judul')} onChange={set('maklumat_judul')} error={err('maklumat_judul')} />
+                                <TextArea label="Isi Maklumat" name="maklumat_isi" value={val('maklumat_isi')} onChange={set('maklumat_isi')} rows={5} error={err('maklumat_isi')} />
                                 <div className="grid gap-4 sm:grid-cols-2">
-                                    <Field label="Waktu Layanan" name="maklumat_waktu" value={val('maklumat_waktu')} onChange={set('maklumat_waktu')} />
-                                    <Field label="Kanal Konsultasi" name="maklumat_kanal" value={val('maklumat_kanal')} onChange={set('maklumat_kanal')} />
-                                    <Field label="Lingkup Wilayah" name="maklumat_wilayah" value={val('maklumat_wilayah')} onChange={set('maklumat_wilayah')} />
-                                    <Field label="Penyaluran" name="maklumat_penyaluran" value={val('maklumat_penyaluran')} onChange={set('maklumat_penyaluran')} />
+                                    <Field label="Waktu Layanan" name="maklumat_waktu" value={val('maklumat_waktu')} onChange={set('maklumat_waktu')} error={err('maklumat_waktu')} />
+                                    <Field label="Kanal Konsultasi" name="maklumat_kanal" value={val('maklumat_kanal')} onChange={set('maklumat_kanal')} error={err('maklumat_kanal')} />
+                                    <Field label="Lingkup Wilayah" name="maklumat_wilayah" value={val('maklumat_wilayah')} onChange={set('maklumat_wilayah')} error={err('maklumat_wilayah')} />
+                                    <Field label="Penyaluran" name="maklumat_penyaluran" value={val('maklumat_penyaluran')} onChange={set('maklumat_penyaluran')} error={err('maklumat_penyaluran')} />
                                 </div>
                             </Panel>
                         </div>
@@ -194,27 +218,27 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                     {tab === 'kontak' && (
                         <div className="grid gap-6 lg:grid-cols-2">
                             <Panel title="Informasi Kontak" icon="phone">
-                                <TextArea label="Alamat" name="kontak_alamat" value={val('kontak_alamat')} onChange={set('kontak_alamat')} rows={2} />
-                                <Field label="Kota / Kabupaten" name="kontak_kota" value={val('kontak_kota')} onChange={set('kontak_kota')} />
-                                <Field label="Telepon" name="kontak_telepon" value={val('kontak_telepon')} onChange={set('kontak_telepon')} />
-                                <Field label="Email" type="email" name="kontak_email" value={val('kontak_email')} onChange={set('kontak_email')} error={errors.kontak_email} />
-                                <Field label="Nomor WhatsApp (62xxx)" name="kontak_whatsapp" value={val('kontak_whatsapp')} onChange={set('kontak_whatsapp')} />
+                                <TextArea label="Alamat" name="kontak_alamat" value={val('kontak_alamat')} onChange={set('kontak_alamat')} rows={2} error={err('kontak_alamat')} />
+                                <Field label="Kota / Kabupaten" name="kontak_kota" value={val('kontak_kota')} onChange={set('kontak_kota')} error={err('kontak_kota')} />
+                                <Field label="Telepon" name="kontak_telepon" value={val('kontak_telepon')} onChange={set('kontak_telepon')} error={err('kontak_telepon')} />
+                                <Field label="Email" type="email" name="kontak_email" value={val('kontak_email')} onChange={set('kontak_email')} error={err('kontak_email')} />
+                                <Field label="Nomor WhatsApp (62xxx)" name="kontak_whatsapp" value={val('kontak_whatsapp')} onChange={set('kontak_whatsapp')} error={err('kontak_whatsapp')} />
                             </Panel>
 
                             <Panel title="Peta Lokasi" icon="map">
-                                <TextArea label="URL Embed Google Maps (iframe src)" name="kontak_maps_embed" value={val('kontak_maps_embed')} onChange={set('kontak_maps_embed')} rows={4} />
+                                <TextArea label="URL Embed Google Maps (iframe src)" name="kontak_maps_embed" value={val('kontak_maps_embed')} onChange={set('kontak_maps_embed')} rows={4} error={err('kontak_maps_embed')} />
                                 <p className="-mt-2 text-xs text-slate-500">
                                     Salin nilai <code className="rounded bg-slate-100 px-1">src</code> dari
                                     iframe Google Maps.
                                 </p>
-                                <Field label="Tautan Google Maps" name="kontak_maps_link" value={val('kontak_maps_link')} onChange={set('kontak_maps_link')} error={errors.kontak_maps_link} />
+                                <Field label="Tautan Google Maps" name="kontak_maps_link" value={val('kontak_maps_link')} onChange={set('kontak_maps_link')} error={err('kontak_maps_link')} />
                             </Panel>
 
                             <Panel title="Media Sosial" icon="share">
-                                <Field label="Instagram" name="sosial_instagram" value={val('sosial_instagram')} onChange={set('sosial_instagram')} />
-                                <Field label="Facebook" name="sosial_facebook" value={val('sosial_facebook')} onChange={set('sosial_facebook')} />
-                                <Field label="YouTube" name="sosial_youtube" value={val('sosial_youtube')} onChange={set('sosial_youtube')} />
-                                <Field label="X / Twitter" name="sosial_twitter" value={val('sosial_twitter')} onChange={set('sosial_twitter')} />
+                                <Field label="Instagram" name="sosial_instagram" value={val('sosial_instagram')} onChange={set('sosial_instagram')} error={err('sosial_instagram')} />
+                                <Field label="Facebook" name="sosial_facebook" value={val('sosial_facebook')} onChange={set('sosial_facebook')} error={err('sosial_facebook')} />
+                                <Field label="YouTube" name="sosial_youtube" value={val('sosial_youtube')} onChange={set('sosial_youtube')} error={err('sosial_youtube')} />
+                                <Field label="X / Twitter" name="sosial_twitter" value={val('sosial_twitter')} onChange={set('sosial_twitter')} error={err('sosial_twitter')} />
                             </Panel>
                         </div>
                     )}
@@ -228,6 +252,7 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                                         name={`santunan_judul_langkah_${i}`}
                                         value={val(`santunan_judul_langkah_${i}`)}
                                         onChange={set(`santunan_judul_langkah_${i}`)}
+                                        error={err(`santunan_judul_langkah_${i}`)}
                                     />
                                     <TextArea
                                         label="Keterangan"
@@ -235,6 +260,7 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                                         value={val(`santunan_langkah_${i}`)}
                                         onChange={set(`santunan_langkah_${i}`)}
                                         rows={3}
+                                        error={err(`santunan_langkah_${i}`)}
                                     />
                                 </Panel>
                             ))}
@@ -246,6 +272,7 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                                         value={val('santunan_catatan')}
                                         onChange={set('santunan_catatan')}
                                         rows={3}
+                                        error={err('santunan_catatan')}
                                     />
                                 </Panel>
                             </div>
@@ -259,8 +286,8 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                                 if (!name && i > 6) return null;
                                 return (
                                     <Panel key={i} title={`Wilayah ${i}`} icon="map">
-                                        <Field label="Nama" name={`wilayah_nama_${i}`} value={name} onChange={set(`wilayah_nama_${i}`)} />
-                                        <TextArea label="Deskripsi" name={`wilayah_deskripsi_${i}`} value={val(`wilayah_deskripsi_${i}`)} onChange={set(`wilayah_deskripsi_${i}`)} rows={2} />
+                                        <Field label="Nama" name={`wilayah_nama_${i}`} value={name} onChange={set(`wilayah_nama_${i}`)} error={err(`wilayah_nama_${i}`)} />
+                                        <TextArea label="Deskripsi" name={`wilayah_deskripsi_${i}`} value={val(`wilayah_deskripsi_${i}`)} onChange={set(`wilayah_deskripsi_${i}`)} rows={2} error={err(`wilayah_deskripsi_${i}`)} />
                                     </Panel>
                                 );
                             })}
@@ -271,8 +298,8 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                         <div className="grid gap-6 lg:grid-cols-2">
                             {[1, 2, 3, 4, 5, 6].map((i) => (
                                 <Panel key={i} title={`FAQ ${i}`} icon="help">
-                                    <Field label="Pertanyaan" name={`faq_${i}_tanya`} value={val(`faq_${i}_tanya`)} onChange={set(`faq_${i}_tanya`)} />
-                                    <TextArea label="Jawaban" name={`faq_${i}_jawab`} value={val(`faq_${i}_jawab`)} onChange={set(`faq_${i}_jawab`)} rows={3} />
+                                    <Field label="Pertanyaan" name={`faq_${i}_tanya`} value={val(`faq_${i}_tanya`)} onChange={set(`faq_${i}_tanya`)} error={err(`faq_${i}_tanya`)} />
+                                    <TextArea label="Jawaban" name={`faq_${i}_jawab`} value={val(`faq_${i}_jawab`)} onChange={set(`faq_${i}_jawab`)} rows={3} error={err(`faq_${i}_jawab`)} />
                                 </Panel>
                             ))}
 
@@ -288,6 +315,7 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                                             name={`jam_kerja_${i}`}
                                             value={val(`jam_kerja_${i}`)}
                                             onChange={set(`jam_kerja_${i}`)}
+                                            error={err(`jam_kerja_${i}`)}
                                         />
                                     ))}
                                 </Panel>
@@ -298,35 +326,35 @@ export default function SettingsEdit({ activeMenu, title, stats, flat, user }) {
                     {tab === 'profil' && (
                         <div className="grid gap-6 lg:grid-cols-2">
                             <Panel title="Profil Kantor" icon="office">
-                                <TextArea label="Tentang" name="profil_tentang" value={val('profil_tentang')} onChange={set('profil_tentang')} rows={5} />
-                                <TextArea label="Visi" name="profil_visor" value={val('profil_visor')} onChange={set('profil_visor')} rows={3} />
-                                <TextArea label="Misi" name="profil_misi" value={val('profil_misi')} onChange={set('profil_misi')} rows={3} />
-                                <FileField label="Foto Kantor" name="profil_foto" current={val('profil_foto')} onChange={setFile('profil_foto')} />
+                                <TextArea label="Tentang" name="profil_tentang" value={val('profil_tentang')} onChange={set('profil_tentang')} rows={5} error={err('profil_tentang')} />
+                                <TextArea label="Visi" name="profil_visor" value={val('profil_visor')} onChange={set('profil_visor')} rows={3} error={err('profil_visor')} />
+                                <TextArea label="Misi" name="profil_misi" value={val('profil_misi')} onChange={set('profil_misi')} rows={3} error={err('profil_misi')} />
+                                <FileField label="Foto Kantor" name="profil_foto" current={flat?.profil_foto} onChange={setFile('profil_foto')} error={err('profil_foto')} />
                             </Panel>
 
                             <div className="space-y-6">
                                 <Panel title="Footer" icon="footer">
-                                    <Field label="Teks Footer" name="footer_teks" value={val('footer_teks')} onChange={set('footer_teks')} />
+                                    <Field label="Teks Footer" name="footer_teks" value={val('footer_teks')} onChange={set('footer_teks')} error={err('footer_teks')} />
                                 </Panel>
 
                                 <Panel title="Kop Surat PDF" icon="file">
-                                    <Field label="Nama Pejabat" name="pdf_pejabat" value={val('pdf_pejabat')} onChange={set('pdf_pejabat')} />
-                                    <Field label="Jabatan" name="pdf_jabatan" value={val('pdf_jabatan')} onChange={set('pdf_jabatan')} />
-                                    <Field label="Periode" name="pdf_periode" value={val('pdf_periode')} onChange={set('pdf_periode')} />
+                                    <Field label="Nama Pejabat" name="pdf_pejabat" value={val('pdf_pejabat')} onChange={set('pdf_pejabat')} error={err('pdf_pejabat')} />
+                                    <Field label="Jabatan" name="pdf_jabatan" value={val('pdf_jabatan')} onChange={set('pdf_jabatan')} error={err('pdf_jabatan')} />
+                                    <Field label="Periode" name="pdf_periode" value={val('pdf_periode')} onChange={set('pdf_periode')} error={err('pdf_periode')} />
                                 </Panel>
 
                                 <Panel title="Tampilan Landing Page" icon="eye">
                                     <Toggle
                                         label="Tampilkan statistik"
                                         name="tampilkan_statistik"
-                                        checked={Boolean(flat.tampilkan_statistik)}
-                                        onChange={set('tampilkan_statistik')}
+                                        checked={Boolean(data.tampilkan_statistik)}
+                                        onChange={(e) => setData('tampilkan_statistik', e.target.checked)}
                                     />
                                     <Toggle
                                         label="Tampilkan ringkasan aset"
                                         name="tampilkan_ringkasan_aset"
-                                        checked={Boolean(flat.tampilkan_ringkasan_aset)}
-                                        onChange={set('tampilkan_ringkasan_aset')}
+                                        checked={Boolean(data.tampilkan_ringkasan_aset)}
+                                        onChange={(e) => setData('tampilkan_ringkasan_aset', e.target.checked)}
                                     />
                                 </Panel>
                             </div>
@@ -575,7 +603,7 @@ function TextArea({ label, name, value, onChange, rows = 3, error }) {
     );
 }
 
-function FileField({ label, name, current, onChange }) {
+function FileField({ label, name, current, onChange, error }) {
     return (
         <div>
             <label className="label" htmlFor={name}>{label}</label>
@@ -594,6 +622,7 @@ function FileField({ label, name, current, onChange }) {
                 onChange={onChange}
                 className="input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-brand-700"
             />
+            {error && <p className="mt-1.5 text-sm text-rose-600">{error}</p>}
         </div>
     );
 }
