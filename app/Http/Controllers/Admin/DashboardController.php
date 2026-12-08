@@ -7,7 +7,6 @@ use App\Models\Article;
 use App\Models\Asset;
 use App\Models\AssetCategory;
 use App\Models\GalleryPhoto;
-use Carbon\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -58,13 +57,26 @@ class DashboardController extends Controller
             ->selectRaw('COUNT(*) as total_count, SUM(CASE WHEN is_published = 0 THEN 1 ELSE 0 END) as draft_count')
             ->first();
 
-        $articlesByMonth = Article::query()
+        $startMonth = now()->subMonths(11)->startOfMonth();
+
+        $rawArticlesByMonth = Article::query()
             ->where('status', 'published')
-            ->where('published_at', '>=', now()->subMonths(11)->startOfMonth())
+            ->where('published_at', '>=', $startMonth)
             ->get(['published_at'])
             ->groupBy(fn (Article $a) => $a->published_at->format('Y-m'))
-            ->map->count()
-            ->sortKeys();
+            ->map->count();
+
+        $chartLabels = [];
+        $chartFullLabels = [];
+        $chartValues = [];
+
+        for ($i = 0; $i < 12; $i++) {
+            $month = $startMonth->copy()->addMonths($i);
+            $key = $month->format('Y-m');
+            $chartLabels[] = $month->translatedFormat('M');
+            $chartFullLabels[] = $month->translatedFormat('M Y');
+            $chartValues[] = (int) ($rawArticlesByMonth[$key] ?? 0);
+        }
 
         return Inertia::render('admin/Dashboard', array_merge($this->adminShell('dashboard', 'Ringkasan Dashboard'), [
             'cards' => [
@@ -113,8 +125,9 @@ class DashboardController extends Controller
             'byCategory' => $byCategory,
             'recentArticles' => $recentArticles,
             'chart' => [
-                'labels' => $articlesByMonth->keys()->map(fn ($k) => Carbon::createFromFormat('Y-m', $k)->translatedFormat('M'))->values(),
-                'values' => $articlesByMonth->values(),
+                'labels' => $chartLabels,
+                'fullLabels' => $chartFullLabels,
+                'values' => $chartValues,
             ],
         ]));
     }
