@@ -95,7 +95,17 @@ export default function Dashboard({
 }) {
     const total = conditionBreakdown.reduce((sum, c) => sum + c.value, 0);
     const maxCategory = Math.max(1, ...byCategory.map((c) => c.count));
-    const totalArticles = chart.values.reduce((sum, v) => sum + v, 0);
+    const chartValues = chart?.values ?? [];
+    const chartLabels = chart?.labels ?? [];
+    const chartFullLabels = chart?.fullLabels ?? chartLabels;
+    const totalArticles = chartValues.reduce((sum, v) => sum + v, 0);
+    const maxChartVal = Math.max(1, ...chartValues);
+    const peakIndex = chartValues.length > 0 ? chartValues.indexOf(Math.max(...chartValues)) : -1;
+    const peakCount = peakIndex >= 0 ? chartValues[peakIndex] : 0;
+    const peakLabel = peakIndex >= 0 && peakCount > 0 ? chartFullLabels[peakIndex] : 'Belum ada';
+    const currentMonthCount = chartValues.length > 0 ? chartValues[chartValues.length - 1] : 0;
+    const avgPerMonth = chartValues.length > 0 ? (totalArticles / chartValues.length).toFixed(1) : '0.0';
+    const midScale = Math.ceil(maxChartVal / 2);
 
     return (
         <AdminLayout activeMenu={activeMenu} title={title} stats={stats}>
@@ -423,61 +433,126 @@ export default function Dashboard({
                 {/* Grafik Publikasi 12 Bulan */}
                 <div className="card p-6 flex flex-col justify-between">
                     <div>
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-3">
                             <div>
                                 <h2 className="text-base font-bold text-slate-900">Publikasi 12 Bulan Terakhir</h2>
                                 <p className="text-xs text-slate-500 mt-0.5">Tren kuantitas rilis berita resmi per bulan</p>
                             </div>
-                            <span className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 border border-brand-200/60">
+                            <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 border border-brand-200/60">
                                 {totalArticles} Artikel Rilis
                             </span>
                         </div>
 
-                        <div className="mt-6 h-56">
-                            {chart.labels.length === 0 ? (
-                                <div className="grid h-full place-items-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-400">
+                        {/* Chart Area with Y-axis Gridlines */}
+                        <div className="mt-6 rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+                            {chartLabels.length === 0 ? (
+                                <div className="grid h-52 place-items-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-400">
                                     Belum ada data publikasi bulanan.
                                 </div>
                             ) : (
-                                <div className="flex h-full items-end gap-2 border-b border-slate-200 pb-2">
-                                    {chart.labels.map((label, i) => {
-                                        const max = Math.max(1, ...chart.values);
-                                        const count = chart.values[i] || 0;
-                                        const pct = Math.round((count / max) * 100);
+                                <div className="flex items-stretch gap-3">
+                                    {/* Y-Axis Scale */}
+                                    <div className="flex flex-col justify-between pb-6 pt-4 text-right text-[10px] font-semibold text-slate-400 select-none w-5 shrink-0">
+                                        <span>{maxChartVal}</span>
+                                        <span>{midScale}</span>
+                                        <span>0</span>
+                                    </div>
 
-                                        return (
-                                            <div
-                                                key={label + i}
-                                                className="group relative flex h-full flex-1 flex-col justify-end items-center gap-1.5"
-                                            >
-                                                {/* Floating Count Tooltip */}
-                                                <span className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-7 rounded-md bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-md pointer-events-none">
-                                                    {count}
-                                                </span>
+                                    {/* Bars + Horizontal Gridlines */}
+                                    <div className="relative flex-1">
+                                        {/* Background Gridlines */}
+                                        <div className="pointer-events-none absolute inset-x-0 top-4 bottom-6 flex flex-col justify-between">
+                                            <div className="border-t border-dashed border-slate-200/90" />
+                                            <div className="border-t border-dashed border-slate-200/90" />
+                                            <div className="border-t border-slate-200" />
+                                        </div>
 
-                                                <span className="text-[10px] font-bold text-slate-500">
-                                                    {count > 0 ? count : ''}
-                                                </span>
+                                        <div className="relative flex h-56 items-end gap-1.5 sm:gap-2 pt-4">
+                                            {chartLabels.map((label, i) => {
+                                                const count = chartValues[i] || 0;
+                                                const pct = count > 0 ? Math.max(12, Math.round((count / maxChartVal) * 100)) : 0;
+                                                const isPeak = count > 0 && i === peakIndex;
+                                                const fullLabel = chartFullLabels[i] || label;
 
-                                                {/* Bar Column */}
-                                                <div
-                                                    className="w-full max-w-[28px] rounded-t-lg bg-gradient-to-t from-brand-600 to-sky-400 shadow-2xs transition-all duration-300 group-hover:from-brand-500 group-hover:to-sky-300 group-hover:scale-y-105 origin-bottom"
-                                                    style={{ height: `${Math.max(6, pct)}%` }}
-                                                />
+                                                return (
+                                                    <div
+                                                        key={label + i}
+                                                        className="group relative flex h-full flex-1 flex-col justify-end items-center"
+                                                    >
+                                                        {/* Floating Tooltip */}
+                                                        <div className="pointer-events-none absolute -top-8 z-10 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">
+                                                            {fullLabel}: {count} artikel
+                                                        </div>
 
-                                                {/* Month Label */}
-                                                <span className="text-center text-[10px] font-semibold text-slate-400 group-hover:text-slate-700">
-                                                    {label}
-                                                </span>
-                                            </div>
-                                        );
-                                    })}
+                                                        {/* Bar Track */}
+                                                        <div className="flex w-full flex-1 flex-col items-center justify-end pb-1">
+                                                            {count > 0 && (
+                                                                <span
+                                                                    className={`mb-1 text-[10px] font-bold ${
+                                                                        isPeak ? 'text-brand-700' : 'text-slate-600'
+                                                                    }`}
+                                                                >
+                                                                    {count}
+                                                                </span>
+                                                            )}
+
+                                                            {count > 0 ? (
+                                                                <div
+                                                                    className={`w-full max-w-[26px] rounded-t-md shadow-2xs transition-all duration-300 origin-bottom group-hover:scale-y-105 ${
+                                                                        isPeak
+                                                                            ? 'bg-gradient-to-t from-brand-700 via-brand-500 to-sky-400 ring-2 ring-brand-200/70'
+                                                                            : 'bg-gradient-to-t from-brand-600 to-sky-400 group-hover:from-brand-500 group-hover:to-sky-300'
+                                                                    }`}
+                                                                    style={{ height: `${pct}%` }}
+                                                                />
+                                                            ) : (
+                                                                <div className="h-1.5 w-full max-w-[22px] rounded-full bg-slate-200/90 transition-colors group-hover:bg-slate-300" />
+                                                            )}
+                                                        </div>
+
+                                                        {/* Month Label */}
+                                                        <span
+                                                            className={`mt-1.5 text-center text-[10px] font-semibold transition-colors ${
+                                                                count > 0
+                                                                    ? 'text-slate-700 group-hover:text-brand-700'
+                                                                    : 'text-slate-400 group-hover:text-slate-600'
+                                                            }`}
+                                                        >
+                                                            {label}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
                                 </div>
                             )}
                         </div>
+
+                        {/* Mini Summary Row */}
+                        <div className="mt-4 grid grid-cols-3 gap-3">
+                            <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5">
+                                <p className="text-[11px] font-medium text-slate-400">Bulan Ini</p>
+                                <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                                    {currentMonthCount} <span className="text-[11px] font-semibold text-slate-500">artikel</span>
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5">
+                                <p className="text-[11px] font-medium text-slate-400">Puncak Rilis</p>
+                                <p className="mt-0.5 truncate text-sm font-extrabold text-brand-700" title={peakLabel}>
+                                    {peakCount > 0 ? `${peakLabel} (${peakCount})` : '—'}
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5">
+                                <p className="text-[11px] font-medium text-slate-400">Rata-rata</p>
+                                <p className="mt-0.5 text-sm font-extrabold text-slate-900">
+                                    {avgPerMonth} <span className="text-[11px] font-semibold text-slate-500">/ bln</span>
+                                </p>
+                            </div>
+                        </div>
                     </div>
 
-                    <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-400">
                         <span className="flex items-center gap-1.5">
                             <span className="size-2 rounded-full bg-brand-600" />
                             Jumlah artikel terbit per bulan
